@@ -43,6 +43,43 @@ export interface RunCase {
   retriedBy?: string;
   /** The pack's version for the last attempt, when it is not the campaign's (`packCommit`). */
   packCommit?: string;
+  /** The LLM judge's opinion (« Demander l'avis de l'IA », STUDIO-NOTES §22): advice, never the verdict. */
+  judge?: JudgeOpinion;
+}
+
+export const JUDGE_CRITERIA = ["verifiable", "replayable", "sourced", "reliable", "transparent", "nuanced", "robust"] as const;
+export type JudgeCriterion = (typeof JUDGE_CRITERIA)[number];
+export const JUDGE_CRITERION_STATES = ["respecte", "non-respecte", "sans-objet"] as const;
+/** Where a problem in the answer comes from, as the judge reads the trace. */
+export const JUDGE_SOURCES = [
+  "aucun-probleme",
+  "outil-sans-resultat",
+  "outil-en-erreur",
+  "mauvaise-lecture",
+  "invention",
+  "consigne-suivie",
+  "reponse-incomplete",
+  "hors-perimetre",
+  "autre",
+] as const;
+export type JudgeSource = (typeof JUDGE_SOURCES)[number];
+
+export interface JudgeOpinion {
+  /** `provider/model` that gave it. */
+  model: string;
+  at: string;
+  /** Who asked for it. */
+  by: string;
+  verdict: "ok" | "partiel" | "ko";
+  summary: string;
+  expected: { matched: string[]; missing: string[]; wrong: string[] };
+  criteria: { id: JudgeCriterion; state: (typeof JUDGE_CRITERION_STATES)[number]; note: string }[];
+  diagnostic: { source: JudgeSource; explanation: string };
+}
+
+/** A case the judge can read: it ran to the end and answered. */
+export function isJudgeableCase(item: Pick<RunCase, "status" | "answer">): boolean {
+  return item.status === "termine" && Boolean(item.answer?.trim());
 }
 
 /** A case that ended without an answer to judge: what « Relancer les cas en échec » runs again. */

@@ -5,7 +5,7 @@ import type { StudioIdentity } from "../identity";
 import { externalChanges, readPackMeta } from "../packs";
 import { assertPackId, repoPath, resolvePackPath, RUNS_DIR, runDirRel } from "../paths";
 import { hasErrors } from "../validate";
-import { activeRunController, isRunActive, markRunActive, markRunDone } from "./active-runs";
+import { activeRunController, isJudging, isRunActive, markRunActive, markRunDone } from "./active-runs";
 import type { CaseExecutor, CaseOutcome } from "./executor";
 import { caseKey, isFailedCase, type RunCase, type RunFile } from "./run-types";
 import { assertRunId, commitRun, createRunFile, makeRunId, newRunCase, readRun, updateRun } from "./runs";
@@ -282,6 +282,7 @@ export async function retryCases(packId: string, runIdInput: unknown, casesInput
   const id = assertPackId(packId);
   const runId = assertRunId(runIdInput);
   if (isRunActive(id, runId)) throw new StudioError("retryRunActive", 409, { run: runId });
+  if (isJudging(id, runId)) throw new StudioError("judgeBusy", 409);
   const current = await readRun(id, runId);
   const keys = casesInput === "failed"
     ? current.cases.filter(isFailedCase).map(caseKey)
@@ -312,7 +313,7 @@ export async function retryCases(packId: string, runIdInput: unknown, casesInput
         item.comment = "";
         item.durationMs = 0;
         item.tokens = { input: 0, output: 0 };
-        for (const field of ["answer", "error", "toolCalls", "sessionId", "sessionFile", "reviewedBy", "reviewedAt"] as const) delete item[field];
+        for (const field of ["answer", "error", "toolCalls", "sessionId", "sessionFile", "reviewedBy", "reviewedAt", "judge"] as const) delete item[field];
       }
     });
   } catch (error) {

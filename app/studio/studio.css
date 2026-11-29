@@ -629,3 +629,17 @@
 .studio-case-row { display: flex; align-items: center; }
 .studio-case-row > .studio-case-head { flex: 1; min-width: 0; }
 .studio-case-retry { margin-right: 10px; flex: none; }
+
+/* « Avis du juge IA » in a campaign case (STUDIO-NOTES §22). */
+.studio-judge { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; display: grid; gap: 8px; background: var(--bg-panel); }
+.studio-judge p { margin: 0; }
+.studio-judge-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.studio-judge-head .studio-subtitle { margin: 0; }
+.studio-judge-head > .studio-button { margin-left: auto; }
+.studio-judge-expected { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; font-size: 13px; }
+.studio-judge-expected ul { margin: 4px 0 0; padding-left: 18px; }
+.studio-judge details > summary { cursor: pointer; font-size: 13px; }
+.studio-badge.is-judge-respecte { color: #16a34a; border-color: #16a34a; }
+.studio-badge.is-judge-non-respecte { color: #ef4444; border-color: #ef4444; }
+.studio-badge.is-judge-sans-objet { color: var(--text-muted); }
+.studio-badge.is-judge-verdict { border-style: dashed; }

@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { MarkdownBody } from "@/components/MarkdownBody";
 import { useI18n } from "@/hooks/useI18n";
 import { errorMessage, packPath, studioFetch } from "@/lib/studio/client";
-import { campaignSuitesLabel, caseKey, isFailedCase, type RunCase, type RunFile, type RunSummary, type Verdict, VERDICTS } from "@/lib/studio/tests/run-types";
+import { campaignSuitesLabel, caseKey, isFailedCase, isJudgeableCase, type JudgeOpinion, type RunCase, type RunFile, type RunSummary, type Verdict, VERDICTS } from "@/lib/studio/tests/run-types";
 import { Dialog, formatStudioDate, Notice, useUnsavedGuard } from "../StudioUi";
+import { JudgePanel } from "./JudgePanel";
 import type { SuiteSummary } from "./SuitesTab";
 
 interface ModelOption { id: string; name: string; provider: string }
-interface RunState { run: RunFile; startedByName?: string; active: boolean }
+interface JudgingInfo { cases: string[]; batch: { done: number; total: number; failed: number; lastError?: string } | null; lastFailures: { failed: number; total: number; lastError?: string } | null }
+interface RunState { run: RunFile; startedByName?: string; active: boolean; judging?: JudgingInfo }
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
 const POLL_MS = 2000;
@@ -300,11 +302,12 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
   useEffect(() => { void load(); }, [load]);
 
   const active = state?.active ?? false;
+  const judgingBatch = Boolean(state?.judging?.batch);
   useEffect(() => {
-    if (!active) return;
+    if (!active && !judgingBatch) return;
     const timer = window.setInterval(() => void load(), POLL_MS);
     return () => window.clearInterval(timer);
-  }, [active, load]);
+  }, [active, judgingBatch, load]);
   useEffect(() => { if (state && !state.active) onChanged(); }, [state?.active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const changes = useMemo(() => {
@@ -378,10 +381,47 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
     }
   };
 
+  // « Demander l'avis de l'IA » (STUDIO-NOTES §22): the request waits for the judge.
+  const [asking, setAsking] = useState<Set<string>>(new Set());
+  const askJudge = async (key: string) => {
+    setAsking((current) => new Set(current).add(key));
+    setError(null);
+    try {
+      const data = await studioFetch<{ run: RunFile }>(runPath(packId, runId), { method: "POST", body: { action: "judge", case: key } });
+      setState((current) => (current ? { ...current, run: data.run } : current));
+    } catch (cause) {
+      setError(errorMessage(cause, t));
+    } finally {
+      setAsking((current) => { const next = new Set(current); next.delete(key); return next; });
+    }
+  };
+  const judgeAll = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await studioFetch(runPath(packId, runId), { method: "POST", body: { action: "judge-all" } });
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause, t));
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** « Reprendre cet avis »: the verdict and a line in the comment, still to be saved by the tester. */
+  const adopt = (item: RunCase, opinion: JudgeOpinion) => {
+    const current = review(item);
+    const line = t("studio.judge.commentLine", { summary: opinion.summary });
+    setReview(item, { verdict: opinion.verdict, comment: current.comment.includes(line) ? current.comment : [current.comment.trim(), line].filter(Boolean).join("\n") });
+  };
+
   if (!state) return error ? <Notice kind="error">{error}</Notice> : <p className="studio-muted">{t("studio.common.loading")}</p>;
   const { run } = state;
   const done = run.cases.filter((item) => item.status !== "en-attente" && item.status !== "en-cours").length;
   const failed = run.cases.filter(isFailedCase);
+  const unjudged = run.cases.filter((item) => isJudgeableCase(item) && !item.judge);
+  const judging = state.judging;
+  const judgingKeys = new Set([...(judging?.cases ?? []), ...asking]);
+  const caseErrorText = (code: string) => { const key = `studio.error.${code}`; const text = t(key); return text === key ? code : text; };
   const caseError = (code: string) => {
     const key = `studio.runs.caseError.${code}`;
     const text = t(key);
@@ -403,6 +443,13 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
         </div>
         <div className="studio-list-actions">
           {state.active && <button type="button" className="studio-button is-danger" disabled={busy} onClick={() => void stop()}>{t("studio.runs.stop")}</button>}
+          {judging?.batch ? (
+            <span className="studio-badge is-muted" aria-live="polite">{t("studio.judge.batchProgress", { done: judging.batch.done, total: judging.batch.total })}</span>
+          ) : !state.active && unjudged.length > 0 && (
+            <button type="button" className="studio-button" disabled={busy || judgingKeys.size > 0} title={t("studio.judge.allHint")} onClick={() => void judgeAll()}>
+              {t("studio.judge.all", { count: unjudged.length })}
+            </button>
+          )}
           {!state.active && failed.length > 0 && (
             <button type="button" className="studio-button" disabled={busy} onClick={() => void retry("failed", 0)}>{failed.length === 1 ? t("studio.runs.retryFailedOne") : t("studio.runs.retryFailed", { count: failed.length })}</button>
           )}
@@ -428,6 +475,9 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
       {state.active && <progress className="studio-progress" max={run.cases.length} value={done} aria-label={t("studio.runs.progressLabel")} />}
       {error && <Notice kind="error">{error}</Notice>}
       {retryNotice && <Notice kind="warning">{retryNotice}</Notice>}
+      {judging?.lastFailures && (
+        <Notice kind="warning">{t("studio.judge.batchFailed", { failed: judging.lastFailures.failed, total: judging.lastFailures.total, reason: caseErrorText(judging.lastFailures.lastError ?? "") })}</Notice>
+      )}
       <ul className="studio-case-list">
         {run.cases.map((item) => {
           const key = caseKey(item);
@@ -442,6 +492,8 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
                 <span className="studio-case-query">{item.requete}</span>
                 <span className={`studio-badge is-case-${item.status}`}>{t(`studio.runs.status.${item.status}`)}</span>
                 {current.verdict && <span className={`studio-badge is-verdict-${current.verdict}`}>{t(`studio.runs.verdict.${current.verdict}`)}</span>}
+                {item.judge && <span className={`studio-badge is-judge-verdict is-verdict-${item.judge.verdict}`} title={t("studio.judge.badgeHint")}>{t("studio.judge.badge", { verdict: t(`studio.runs.verdict.${item.judge.verdict}`) })}</span>}
+                {judgingKeys.has(key) && <span className="studio-badge is-muted">{t("studio.judge.pending")}</span>}
                 {(item.attempts ?? 1) > 1 && <span className="studio-badge is-muted" title={t("studio.runs.attemptsHint")}>{t("studio.runs.attempts", { count: item.attempts ?? 1 })}</span>}
                 <span className="studio-muted">{formatDuration(item.durationMs)}</span>
               </button>
@@ -486,6 +538,15 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
                         </details>
                       ))}
                     </section>
+                  )}
+                  {isJudgeableCase(item) && (
+                    <JudgePanel
+                      opinion={item.judge}
+                      pending={judgingKeys.has(key)}
+                      disabled={Boolean(judging?.batch)}
+                      onAsk={() => void askJudge(key)}
+                      onAdopt={(opinion) => adopt(item, opinion)}
+                    />
                   )}
                   {finished && (
                     <section className="studio-review">

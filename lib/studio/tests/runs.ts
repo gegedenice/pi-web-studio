@@ -8,7 +8,7 @@ import { commitPackChange, readPackMeta } from "../packs";
 import { assertPackId, resolvePackPath, runDirRel, RUNS_DIR } from "../paths";
 import { slugify } from "../slug";
 import { personName } from "../identity";
-import { isRunActive } from "./active-runs";
+import { isJudging, isRunActive } from "./active-runs";
 import { CASE_STATUSES, type RunCase, type RunFile, type RunSummary, type Verdict, VERDICTS } from "./run-types";
 
 export const RUN_ID_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}(-\d{2})?_[a-z0-9-]{1,64}(-\d+)?$/;
@@ -236,6 +236,7 @@ export async function deleteRun(packId: string, runIdInput: unknown, author: Git
   const runId = assertRunId(runIdInput);
   readPackMeta(id);
   if (isRunActive(id, runId)) throw new StudioError("runActive", 409, { run: runId });
+  if (isJudging(id, runId)) throw new StudioError("judgeBusy", 409);
   const run = readRunFile(id, runId);
   await withPacksLock(async () => {
     removePackEntry(resolvePackPath(id, runDirRel(runId)));

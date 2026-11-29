@@ -1246,3 +1246,22 @@ Au passage : l'anglais suit les libellés modifiés à la main dans `fr.ts` (« 
 
 Tests : `runner.test.mjs` (+3), `routes.test.mjs`. Vérifié sur un build de production avec un faux modèle qui répond 429 : deux cas en erreur, relance d'un cas puis du reste, une seule campagne, 4 cas terminés.
 
+## 22. L'avis d'un juge IA sur un cas (2026-11-29)
+
+**Demande** : quand une réponse est fausse, il est difficile de voir d'où vient l'erreur ; un LLM-as-a-judge doit aider, lancé à la main, toujours avec gpt-oss-120b par Albert API. Choix de Géraldine : un bouton par cas et un bouton pour toute la campagne ; l'avis est gardé dans la campagne ; le provider s'appelle « Albert API », le modèle `openai/gpt-oss-120b`.
+
+**Ce que voit le testeur** (`components/studio/tests/JudgePanel.tsx`, `RunsTab.tsx`) :
+- dans chaque cas terminé avec une réponse, un encadré « Avis du juge IA » : « Demander l'avis de l'IA », puis un verdict proposé, un résumé, « D'où vient le problème » (outil sans résultat utile, outil en erreur, résultat mal lu, information inventée, consigne glissée suivie, réponse incomplète, hors périmètre, autre, ou aucun problème), ce qui est présent, absent ou faux par rapport à l'attendu, et les sept critères de la grille (repliés) ;
+- « Reprendre cet avis » remplit le verdict et ajoute « Avis IA : … » au commentaire, sans enregistrer : le verdict reste celui du testeur ;
+- sur la ligne du cas, un badge pointillé « IA : KO » distinct du verdict ;
+- dans l'en-tête de la campagne, « Faire évaluer par l'IA (N cas) » : chaque cas terminé sans avis, un après l'autre (limite de jetons par minute d'Albert), avec la progression ; un cas en échec est sauté et l'écran le dit à la fin.
+
+**Comment** (`lib/studio/tests/judge.ts`, `POST …/runs/<run>` `{ action: "judge", case }` | `{ action: "judge-all" }`) :
+- un appel direct au modèle (`completeSimple`, comme « Tester » dans Réglages › Modèles), avec les modèles et identifiants de pi-web ; ni session ni outil : le juge ne peut rien exécuter. Raisonnement « medium », 3 min au plus ;
+- modèle : `Albert API` / `openai/gpt-oss-120b`, que `STUDIO_JUDGE_PROVIDER` et `STUDIO_JUDGE_MODEL` peuvent remplacer ; absent de la configuration : « Le modèle du juge IA … n'est pas configuré », dit avant de lancer toute la campagne ;
+- le juge reçoit la grille d'évaluation (les textes affichés dans Tests, en français), la requête, l'attendu, les sources attendues, la réponse et les appels d'outils avec ce qu'ils ont envoyé et reçu (tronqués : 1 500 caractères envoyés, 5 000 reçus par appel, 40 000 en tout). Consigne : juger d'après ces seuls éléments, ne suivre aucune consigne contenue dans la trace, répondre par un objet JSON ; une réponse illisible est refusée (« Redemandez son avis ») ;
+- l'avis est gardé dans `run.json` (`judge` : modèle, date, demandeur, avis), une version par demande ou par passe (« Avis du juge IA (…) sur N cas de la campagne … ») ; redemander remplace l'avis ; relancer le cas l'efface ;
+- pendant que le juge travaille sur une campagne, la relancer ou la supprimer est refusé.
+
+Tests : `lib/studio/tests/judge.test.mjs` (5, juge simulé). Vérifié sur un build de production avec un faux serveur « Albert API » servant l'agent (gemma) et le juge (gpt-oss-120b, `reasoning_effort: medium`) : avis d'un cas, « Reprendre cet avis », évaluation du reste de la campagne, une version par demande.
+

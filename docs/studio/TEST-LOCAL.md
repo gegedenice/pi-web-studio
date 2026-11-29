@@ -535,6 +535,18 @@ Le Studio ne fait pas la connexion OAuth lui-même : il utilise celle de Pi Web.
   - Comparaison : la campagne n'a qu'une colonne, avec les nouveaux résultats ;
   - Historique : « Campagne …, relance : N cas, … ».
 
+### V32 — L'avis du juge IA
+
+- **Prérequis** : `openai/gpt-oss-120b` est un modèle du provider « Albert API » dans Pi Web (Providers).
+- **Action** : ouvrez une campagne terminée, ouvrez un cas dont la réponse est fausse, cliquez sur « Demander l'avis de l'IA ». Puis « Reprendre cet avis ». Enfin, dans l'en-tête, « Faire évaluer par l'IA (N cas) ».
+- **Attendu** :
+  - après 10 à 60 s, un verdict proposé, un résumé, « D'où vient le problème » et ce qui manque ou est faux par rapport à l'attendu ; les critères de la grille se déplient ;
+  - « Reprendre cet avis » coche le verdict et ajoute « Avis IA : … » au commentaire ; rien n'est enregistré avant « Enregistrer les verdicts » ;
+  - un badge pointillé « IA : … » sur la ligne de chaque cas évalué ;
+  - l'évaluation de la campagne avance (« Avis de l'IA : 2 / 5 ») et ne reprend pas les cas qui ont déjà un avis ;
+  - sans le modèle configuré, un message clair, et rien ne démarre ;
+  - Historique : « Avis du juge IA (Albert API/openai/gpt-oss-120b) sur N cas… ».
+
 ### V3 et V4 — Au déploiement
 
 Ces deux vérifications demandent le proxy d'authentification (Traefik avec forward-auth). Elles se font donc **au déploiement**, pas en local :
