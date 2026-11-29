@@ -524,6 +524,17 @@ Le Studio ne fait pas la connexion OAuth lui-même : il utilise celle de Pi Web.
   - chaque critère dit où vérifier ; « Outils utilisés » du cas montre bien les résultats des outils à comparer avec la réponse ;
   - elle n'apparaît pas dans l'onglet Comparaison.
 
+### V31 — Relancer des cas sans refaire la campagne
+
+- **Action** : lancez une campagne avec Albert API sur une suite assez longue pour déclencher des erreurs 429. Une fois terminée, cliquez sur « Relancer » sur la ligne d'un cas en erreur ; puis sur « Relancer les N cas en échec ». Ouvrez un cas déjà jugé et cliquez sur « Relancer ».
+- **Attendu** :
+  - aucune nouvelle campagne dans la liste : les cas relancés repassent « En attente » puis « En cours » dans la même campagne, qu'on peut arrêter ;
+  - un cas relancé affiche « 2 essais » et « Essai n° 2, relancé le … par … » ;
+  - relancer un cas jugé demande confirmation, puis efface son verdict ;
+  - si le pack a été modifié depuis la campagne, un avertissement le dit, et le cas indique la version sur laquelle il a été rejoué ;
+  - Comparaison : la campagne n'a qu'une colonne, avec les nouveaux résultats ;
+  - Historique : « Campagne …, relance : N cas, … ».
+
 ### V3 et V4 — Au déploiement
 
 Ces deux vérifications demandent le proxy d'authentification (Traefik avec forward-auth). Elles se font donc **au déploiement**, pas en local :

@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { MarkdownBody } from "@/components/MarkdownBody";
 import { useI18n } from "@/hooks/useI18n";
 import { errorMessage, packPath, studioFetch } from "@/lib/studio/client";
-import { campaignSuitesLabel, caseKey, type RunCase, type RunFile, type RunSummary, type Verdict, VERDICTS } from "@/lib/studio/tests/run-types";
+import { campaignSuitesLabel, caseKey, isFailedCase, type RunCase, type RunFile, type RunSummary, type Verdict, VERDICTS } from "@/lib/studio/tests/run-types";
 import { Dialog, formatStudioDate, Notice, useUnsavedGuard } from "../StudioUi";
 import type { SuiteSummary } from "./SuitesTab";
 
 interface ModelOption { id: string; name: string; provider: string }
-interface RunState { run: RunFile; startedByName?: string; active: boolean; unfinished: string[] }
+interface RunState { run: RunFile; startedByName?: string; active: boolean }
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
 const POLL_MS = 2000;
@@ -95,7 +95,6 @@ export function RunsTab({ packId, suites, defaultModel, externalChangeCount, sel
             packId={packId}
             runId={current}
             onChanged={() => { void load(); onChanged(); }}
-            onStarted={started}
             onDeleted={() => { onDirtyChange(false); void load(); onChanged(); onSelect(null); }}
             onDirtyChange={onDirtyChange}
           />
@@ -273,12 +272,11 @@ function LaunchDialog({ packId, suites, defaultModel, externalChangeCount, onClo
 
 interface Review { verdict: Verdict; comment: string }
 
-function RunView({ packId, runId, titles, onChanged, onStarted, onDeleted, onDirtyChange }: {
+function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }: {
   packId: string;
   titles: Readonly<Record<string, string>>;
   runId: string;
   onChanged: () => void;
-  onStarted: (run: RunFile, unsavedChanges: number) => void;
   onDeleted: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
@@ -343,13 +341,36 @@ function RunView({ packId, runId, titles, onChanged, onStarted, onDeleted, onDir
     }
   };
 
-  const act = async (action: "stop" | "rerun") => {
+  const [retryNotice, setRetryNotice] = useState<string | null>(null);
+  const stop = async () => {
     setBusy(true);
     setError(null);
     try {
-      const data = await studioFetch<{ run: RunFile; unsavedChanges?: number }>(runPath(packId, runId), { method: "POST", body: { action } });
-      if (action === "rerun") onStarted(data.run, data.unsavedChanges ?? 0);
-      else await load();
+      await studioFetch<{ run: RunFile }>(runPath(packId, runId), { method: "POST", body: { action: "stop" } });
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause, t));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** « Relancer » (STUDIO-NOTES §21): `cases` run again in this campaign; "failed": every error and timeout. */
+  const retry = async (cases: string[] | "failed", judged: number) => {
+    if (judged > 0 && !window.confirm(t("studio.runs.retryConfirm", { count: judged }))) return;
+    setBusy(true);
+    setError(null);
+    setRetryNotice(null);
+    try {
+      const data = await studioFetch<{ run: RunFile; unsavedChanges: number; packChanged: boolean }>(runPath(packId, runId), { method: "POST", body: { action: "retry", cases } });
+      const retried = new Set(data.run.cases.filter((item) => item.status === "en-attente").map(caseKey));
+      setReviews((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !retried.has(key))));
+      const notes = [
+        ...(data.packChanged ? [t("studio.runs.retryPackChanged")] : []),
+        ...(data.unsavedChanges ? [t("studio.runs.retryUnsaved", { count: data.unsavedChanges })] : []),
+      ];
+      setRetryNotice(notes.length ? notes.join(" ") : null);
+      await load();
     } catch (cause) {
       setError(errorMessage(cause, t));
     } finally {
@@ -360,6 +381,7 @@ function RunView({ packId, runId, titles, onChanged, onStarted, onDeleted, onDir
   if (!state) return error ? <Notice kind="error">{error}</Notice> : <p className="studio-muted">{t("studio.common.loading")}</p>;
   const { run } = state;
   const done = run.cases.filter((item) => item.status !== "en-attente" && item.status !== "en-cours").length;
+  const failed = run.cases.filter(isFailedCase);
   const caseError = (code: string) => {
     const key = `studio.runs.caseError.${code}`;
     const text = t(key);
@@ -380,9 +402,9 @@ function RunView({ packId, runId, titles, onChanged, onStarted, onDeleted, onDir
           <p className="studio-hint">{t("studio.runs.options", { tools: run.options.tools.join(", "), timeout: Math.round(run.options.timeoutMs / 60_000), concurrency: run.options.concurrency })}</p>
         </div>
         <div className="studio-list-actions">
-          {state.active && <button type="button" className="studio-button is-danger" disabled={busy} onClick={() => void act("stop")}>{t("studio.runs.stop")}</button>}
-          {!state.active && state.unfinished.length > 0 && (
-            <button type="button" className="studio-button" disabled={busy} onClick={() => void act("rerun")}>{t("studio.runs.rerun", { count: state.unfinished.length })}</button>
+          {state.active && <button type="button" className="studio-button is-danger" disabled={busy} onClick={() => void stop()}>{t("studio.runs.stop")}</button>}
+          {!state.active && failed.length > 0 && (
+            <button type="button" className="studio-button" disabled={busy} onClick={() => void retry("failed", 0)}>{failed.length === 1 ? t("studio.runs.retryFailedOne") : t("studio.runs.retryFailed", { count: failed.length })}</button>
           )}
           <button
             type="button"
@@ -405,6 +427,7 @@ function RunView({ packId, runId, titles, onChanged, onStarted, onDeleted, onDir
       )}
       {state.active && <progress className="studio-progress" max={run.cases.length} value={done} aria-label={t("studio.runs.progressLabel")} />}
       {error && <Notice kind="error">{error}</Notice>}
+      {retryNotice && <Notice kind="warning">{retryNotice}</Notice>}
       <ul className="studio-case-list">
         {run.cases.map((item) => {
           const key = caseKey(item);
@@ -413,13 +436,21 @@ function RunView({ packId, runId, titles, onChanged, onStarted, onDeleted, onDir
           const open = openCase === key;
           return (
             <li key={key} className={`studio-case is-${item.status}`}>
+              <div className="studio-case-row">
               <button type="button" className="studio-case-head" aria-expanded={open} onClick={() => setOpenCase(open ? null : key)}>
                 <span className="studio-mono">{item.suite} · {item.id}</span>
                 <span className="studio-case-query">{item.requete}</span>
                 <span className={`studio-badge is-case-${item.status}`}>{t(`studio.runs.status.${item.status}`)}</span>
                 {current.verdict && <span className={`studio-badge is-verdict-${current.verdict}`}>{t(`studio.runs.verdict.${current.verdict}`)}</span>}
+                {(item.attempts ?? 1) > 1 && <span className="studio-badge is-muted" title={t("studio.runs.attemptsHint")}>{t("studio.runs.attempts", { count: item.attempts ?? 1 })}</span>}
                 <span className="studio-muted">{formatDuration(item.durationMs)}</span>
               </button>
+              {!state.active && isFailedCase(item) && (
+                <button type="button" className="studio-button studio-case-retry" disabled={busy} title={t("studio.runs.retryCaseHint")} onClick={() => void retry([key], 0)}>
+                  {t("studio.runs.retryCase")}
+                </button>
+              )}
+              </div>
               {open && (
                 <div className="studio-case-body">
                   <div className="studio-case-columns">
@@ -436,6 +467,10 @@ function RunView({ packId, runId, titles, onChanged, onStarted, onDeleted, onDir
                       {item.answer ? <div className="studio-answer"><MarkdownBody>{item.answer}</MarkdownBody></div> : !item.error && <p className="studio-muted">{finished ? t("studio.runs.noAnswer") : t("studio.runs.waiting")}</p>}
                     </section>
                   </div>
+                  {item.retriedAt && (
+                    <p className="studio-hint">{t("studio.runs.retried", { count: item.attempts ?? 2, date: formatStudioDate(item.retriedAt, locale), by: item.retriedBy ?? "" })}</p>
+                  )}
+                  {item.packCommit && <Notice kind="warning">{t("studio.runs.retriedOtherVersion", { version: item.packCommit, campaign: run.packCommit })}</Notice>}
                   {item.toolCalls && item.toolCalls.length > 0 && (
                     <section>
                       <h3 className="studio-subtitle">{t("studio.runs.toolCalls", { count: item.toolCalls.length })}</h3>
@@ -465,6 +500,11 @@ function RunView({ packId, runId, titles, onChanged, onStarted, onDeleted, onDir
                       <textarea id={`studio-comment-${key}`} className="studio-textarea" rows={2} maxLength={2000} placeholder={t("studio.runs.comment")} value={current.comment} onChange={(event) => setReview(item, { comment: event.target.value })} />
                       <div className="studio-list-actions">
                         {item.sessionId && <a className="studio-button" href={`/?session=${encodeURIComponent(item.sessionId)}`} target="_blank" rel="noreferrer">{t("studio.runs.openSession")}</a>}
+                        {!state.active && !isFailedCase(item) && (
+                          <button type="button" className="studio-button" disabled={busy} title={t("studio.runs.retryCaseHint")} onClick={() => void retry([key], item.verdict || item.comment ? 1 : 0)}>
+                            {t("studio.runs.retryCase")}
+                          </button>
+                        )}
                         {item.reviewedBy && <span className="studio-hint">{t("studio.runs.reviewedBy", { by: item.reviewedBy, date: formatStudioDate(item.reviewedAt, locale) })}</span>}
                       </div>
                     </section>

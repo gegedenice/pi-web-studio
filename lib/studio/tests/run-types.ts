@@ -37,6 +37,17 @@ export interface RunCase {
   comment: string;
   reviewedBy?: string;
   reviewedAt?: string;
+  /** Times the case was run in this campaign, when it was run again (« Relancer »); absent: once. */
+  attempts?: number;
+  retriedAt?: string;
+  retriedBy?: string;
+  /** The pack's version for the last attempt, when it is not the campaign's (`packCommit`). */
+  packCommit?: string;
+}
+
+/** A case that ended without an answer to judge: what « Relancer les cas en échec » runs again. */
+export function isFailedCase(item: Pick<RunCase, "status">): boolean {
+  return item.status === "erreur" || item.status === "timeout";
 }
 
 export interface RunFile {

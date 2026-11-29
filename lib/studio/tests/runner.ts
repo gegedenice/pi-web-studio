@@ -1,13 +1,13 @@
 import { StudioError } from "../errors";
 import { writePackTextAtomic } from "../files";
-import { headRevision } from "../git";
+import { git, headRevision } from "../git";
 import type { StudioIdentity } from "../identity";
 import { externalChanges, readPackMeta } from "../packs";
-import { assertPackId, resolvePackPath, runDirRel } from "../paths";
+import { assertPackId, repoPath, resolvePackPath, RUNS_DIR, runDirRel } from "../paths";
 import { hasErrors } from "../validate";
 import { activeRunController, isRunActive, markRunActive, markRunDone } from "./active-runs";
 import type { CaseExecutor, CaseOutcome } from "./executor";
-import type { RunCase, RunFile } from "./run-types";
+import { caseKey, isFailedCase, type RunCase, type RunFile } from "./run-types";
 import { assertRunId, commitRun, createRunFile, makeRunId, newRunCase, readRun, updateRun } from "./runs";
 import { listSuiteNames, readSuite } from "./suites";
 import { buildTranscript } from "./transcript";
@@ -145,9 +145,19 @@ async function runCase(packId: string, packDir: string, run: RunFile, item: RunC
   });
 }
 
-async function execute(packId: string, run: RunFile, executor: CaseExecutor, controller: AbortController, author: StudioIdentity): Promise<void> {
+type RecordAction = (finished: RunFile) => Parameters<typeof commitRun>[2];
+
+async function execute(
+  packId: string,
+  run: RunFile,
+  executor: CaseExecutor,
+  controller: AbortController,
+  author: StudioIdentity,
+  cases: RunCase[] = run.cases,
+  record: RecordAction = (finished) => ({ kind: "run-finished", runId: run.runId, summary: summaryOf(finished) }),
+): Promise<void> {
   const packDir = resolvePackPath(packId);
-  const queue = [...run.cases];
+  const queue = [...cases];
   const worker = async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
       if (controller.signal.aborted) return;
@@ -159,7 +169,7 @@ async function execute(packId: string, run: RunFile, executor: CaseExecutor, con
     }
   };
   try {
-    await Promise.all(Array.from({ length: Math.min(run.options.concurrency, run.cases.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(run.options.concurrency, cases.length) }, worker));
   } finally {
     const finished = await updateRun(packId, run.runId, (current) => {
       current.status = controller.signal.aborted ? "arretee" : "terminee";
@@ -175,7 +185,7 @@ async function execute(packId: string, run: RunFile, executor: CaseExecutor, con
       return null;
     });
     if (finished) {
-      await commitRun(packId, run.runId, { kind: "run-finished", runId: run.runId, summary: summaryOf(finished) }, author)
+      await commitRun(packId, run.runId, record(finished), author)
         .catch((error) => console.error(`[studio] cannot record ${run.runId}:`, error));
     }
     markRunDone(packId, run.runId);
@@ -236,6 +246,85 @@ export async function stopCampaign(packId: string, runIdInput: unknown): Promise
 
 export function campaignIsActive(packId: string, runId: string): boolean {
   return isRunActive(packId, runId);
+}
+
+/**
+ * Whether the pack's saved files (its campaigns aside: verdicts and runs are
+ * versions too) differ from what the campaign tested at `since`.
+ */
+async function packChangedSince(packId: string, since: string): Promise<boolean> {
+  if (!/^[0-9a-f]{7,40}$/.test(since)) return false;
+  try {
+    await git(["diff", "--quiet", since, "HEAD", "--", repoPath(packId), `:(exclude)${repoPath(packId, RUNS_DIR)}`]);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+export interface RetriedCases {
+  run: RunFile;
+  /** Files of the pack changed outside the Studio (the cases test the saved version). */
+  unsavedChanges: number;
+  /** The pack has new versions since the campaign: the cases run on the current one. */
+  packChanged: boolean;
+  done: Promise<void>;
+}
+
+/**
+ * « Relancer » (STUDIO-NOTES §21): runs some cases of a finished campaign again,
+ * in the same campaign, with its model and options. Each case loses its answer
+ * and verdict, counts one attempt more, and notes the pack's version when it is
+ * not the campaign's. `cases`: `suite/id` keys, or "failed" (errors and timeouts).
+ * The campaign is « en cours » meanwhile, can be stopped, and is one version at the end.
+ */
+export async function retryCases(packId: string, runIdInput: unknown, casesInput: unknown, author: StudioIdentity, executor: CaseExecutor): Promise<RetriedCases> {
+  const id = assertPackId(packId);
+  const runId = assertRunId(runIdInput);
+  if (isRunActive(id, runId)) throw new StudioError("retryRunActive", 409, { run: runId });
+  const current = await readRun(id, runId);
+  const keys = casesInput === "failed"
+    ? current.cases.filter(isFailedCase).map(caseKey)
+    : [...new Set(stringList(casesInput) ?? [])];
+  if (!keys.length) throw new StudioError("campaignEmpty", 400);
+  for (const key of keys) {
+    if (!current.cases.some((item) => caseKey(item) === key)) throw new StudioError("caseNotFound", 404, { id: key });
+  }
+  const packCommit = (await packChangedSince(id, current.packCommit)) ? ((await headRevision()) ?? "").slice(0, 7) : "";
+  const unsavedChanges = (await externalChanges(id)).length;
+  const controller = new AbortController();
+  markRunActive(id, runId, controller);
+  let run: RunFile;
+  try {
+    const now = new Date().toISOString();
+    run = await updateRun(id, runId, (file) => {
+      file.status = "en-cours";
+      delete file.finishedAt;
+      for (const item of file.cases) {
+        if (!keys.includes(caseKey(item))) continue;
+        item.status = "en-attente";
+        item.attempts = (item.attempts ?? 1) + 1;
+        item.retriedAt = now;
+        item.retriedBy = author.id;
+        if (packCommit) item.packCommit = packCommit;
+        else delete item.packCommit;
+        item.verdict = null;
+        item.comment = "";
+        item.durationMs = 0;
+        item.tokens = { input: 0, output: 0 };
+        for (const field of ["answer", "error", "toolCalls", "sessionId", "sessionFile", "reviewedBy", "reviewedAt"] as const) delete item[field];
+      }
+    });
+  } catch (error) {
+    markRunDone(id, runId);
+    throw error;
+  }
+  const cases = run.cases.filter((item) => keys.includes(caseKey(item)));
+  const done = execute(id, run, executor, controller, author, cases, (finished) => {
+    const retried = finished.cases.filter((item) => keys.includes(caseKey(item)));
+    return { kind: "retry-cases", runId, summary: summaryOf({ ...finished, cases: retried }) };
+  });
+  return { run, unsavedChanges, packChanged: Boolean(packCommit), done };
 }
 
 /** The cases a stopped or interrupted campaign did not finish, to run them again. */

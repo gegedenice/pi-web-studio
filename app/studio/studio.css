@@ -624,3 +624,8 @@
 .studio-evaluation-grid th[scope="row"] { white-space: nowrap; }
 .studio-evaluation-grid td, .studio-evaluation-grid th { vertical-align: top; }
 .studio-grid-rules { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: 13px; }
+
+/* « Relancer » a case of a campaign (STUDIO-NOTES §21). */
+.studio-case-row { display: flex; align-items: center; }
+.studio-case-row > .studio-case-head { flex: 1; min-width: 0; }
+.studio-case-retry { margin-right: 10px; flex: none; }

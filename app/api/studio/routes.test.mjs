@@ -151,11 +151,13 @@ test("lot 2 through the API: suites, a campaign's verdicts, comparison, test too
   const runId = started.run.runId;
   const run = params({ pack: "lr", run: runId });
   res = await json(await runRoute.GET(request("GET", "/x"), run));
-  assert.deepEqual([res.body.active, res.body.unfinished, res.body.run.cases.map((item) => item.answer)], [false, [], ["A", "B"]]);
+  assert.deepEqual([res.body.active, res.body.run.cases.map((item) => item.answer)], [false, ["A", "B"]]);
   res = await json(await runRoute.POST(request("POST", "/x", { action: "stop" }), run));
   assert.deepEqual([res.status, res.body.code], [409, "runNotActive"]);
-  res = await json(await runRoute.POST(request("POST", "/x", { action: "rerun" }), run));
-  assert.deepEqual([res.status, res.body.code], [400, "campaignEmpty"]);
+  res = await json(await runRoute.POST(request("POST", "/x", { action: "retry", cases: "failed" }), run));
+  assert.deepEqual([res.status, res.body.code], [400, "campaignEmpty"], "« Relancer les cas en échec »: none failed");
+  res = await json(await runRoute.POST(request("POST", "/x", { action: "retry", cases: ["recherche/R-09"] }), run));
+  assert.deepEqual([res.status, res.body.code], [404, "caseNotFound"]);
   res = await json(await runRoute.PUT(request("PUT", "/x", { verdicts: [{ suite: "recherche", id: "R-01", verdict: "bien" }] }), run));
   assert.deepEqual([res.status, res.body.code], [400, "invalidVerdict"]);
   res = await json(await runRoute.PUT(request("PUT", "/x", { verdicts: [{ suite: "recherche", id: "R-01", verdict: "ok" }, { suite: "recherche", id: "R-02", verdict: "ko", comment: "Hors sujet" }] }), run));

@@ -1232,3 +1232,17 @@ La grille est la même pour tous les packs. Si un pack doit avoir la sienne, ell
 
 Au passage : l'anglais suit les libellés modifiés à la main dans `fr.ts` (« Chatbot », intro de la rubrique sans `{model}` ni `{tools}`).
 
+## 21. Relancer des cas dans la même campagne (2026-11-29)
+
+**Constat** : avec Albert API, certains cas échouent en 429 (« Token limit per minute exceeded »). Les relancer créait une nouvelle campagne (ancien bouton « Relancer les cas non terminés »), d'où des campagnes partielles qui encombrent la liste et la Comparaison.
+
+**Choix** : on relance **dans la campagne** (`retryCases`, `lib/studio/tests/runner.ts` ; `POST …/runs/<run>` `{ action: "retry", cases: ["suite/id", …] | "failed" }`) :
+- un bouton « Relancer » sur la ligne de chaque cas en erreur ou hors délai, et dans le détail de tout cas terminé (confirmation si le cas a déjà un verdict ou un commentaire) ;
+- « Relancer les N cas en échec » dans l'en-tête de la campagne (erreurs et hors délai, cas arrêtés ou interrompus compris) ; il remplace l'ancien bouton, qui créait une nouvelle campagne ;
+- mêmes modèle, niveau de raisonnement, outils, règle MCP et délai que la campagne ; la campagne repasse « en cours », peut être arrêtée, et devient une version à la fin : « Campagne <id>, relance : 2 cas, 2 terminés » ;
+- le cas relancé perd sa réponse, son verdict et son commentaire, et compte un essai de plus (`attempts`, badge « 2 essais », « Essai n° 2, relancé le … par … ») ; seul le dernier essai est gardé dans `run.json`, les précédents restent dans l'historique Git ;
+- si les fichiers du pack ont changé depuis la campagne (les campagnes et verdicts exceptés), le cas note la version sur laquelle il a été rejoué (`packCommit`) et l'écran l'affiche : la comparaison reste lisible ;
+- refusé pendant que la campagne tourne.
+
+Tests : `runner.test.mjs` (+3), `routes.test.mjs`. Vérifié sur un build de production avec un faux modèle qui répond 429 : deux cas en erreur, relance d'un cas puis du reste, une seule campagne, 4 cas terminés.
+

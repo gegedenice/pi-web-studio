@@ -2,7 +2,7 @@ import { StudioError } from "@/lib/studio/errors";
 import { personName } from "@/lib/studio/identity";
 import { identityOf, readJsonBody, searchParam, studioHandle } from "@/lib/studio/route";
 import { piExecutor } from "@/lib/studio/tests/pi-executor";
-import { campaignIsActive, startCampaign, stopCampaign, unfinishedCases } from "@/lib/studio/tests/runner";
+import { campaignIsActive, retryCases, stopCampaign } from "@/lib/studio/tests/runner";
 import { deleteRun, readRun, saveVerdicts } from "@/lib/studio/tests/runs";
 
 export const dynamic = "force-dynamic";
@@ -14,30 +14,21 @@ export async function GET(_req: Request, { params }: Params) {
   const { pack, run } = await params;
   return studioHandle(async () => {
     const file = await readRun(pack, run);
-    return { run: file, startedByName: personName(file.startedBy), active: campaignIsActive(pack, file.runId), unfinished: unfinishedCases(file) };
+    return { run: file, startedByName: personName(file.startedBy), active: campaignIsActive(pack, file.runId) };
   });
 }
 
-// POST …/runs/<run> { action: "stop" } | { action: "rerun" } (a new campaign of the unfinished cases)
+// POST …/runs/<run> { action: "stop" } | { action: "retry", cases: ["suite/id", …] | "failed" }
+// « Relancer »: the cases run again in this campaign (STUDIO-NOTES §21).
 export async function POST(req: Request, { params }: Params) {
   const { pack, run } = await params;
   return studioHandle(async () => {
     const body = await readJsonBody(req);
     if (body.action === "stop") return { run: await stopCampaign(pack, run) };
-    if (body.action === "rerun") {
-      const previous = await readRun(pack, run);
-      const cases = unfinishedCases(previous);
-      if (!cases.length) throw new StudioError("campaignEmpty", 400);
-      const started = await startCampaign(pack, {
-        model: { provider: previous.model.provider, modelId: previous.model.id },
-        cases,
-        suites: [...new Set(cases.map((key) => key.split("/")[0]))],
-        thinkingLevel: previous.options.thinkingLevel,
-        timeoutMs: previous.options.timeoutMs,
-        concurrency: previous.options.concurrency,
-      }, identityOf(req), piExecutor);
-      started.done.catch((error) => console.error("[studio] campaign failed:", error));
-      return { run: started.run, unsavedChanges: started.unsavedChanges };
+    if (body.action === "retry") {
+      const retried = await retryCases(pack, run, body.cases, identityOf(req), piExecutor);
+      retried.done.catch((error) => console.error("[studio] retry failed:", error));
+      return { run: retried.run, unsavedChanges: retried.unsavedChanges, packChanged: retried.packChanged };
     }
     throw new StudioError("invalidRequest", 400);
   });
