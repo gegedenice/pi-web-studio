@@ -27,6 +27,8 @@ export type StudioAction =
   | { kind: "delete-run"; runId: string }
   | { kind: "retry-cases"; runId: string; summary: string }
   | { kind: "judge-cases"; runId: string; count: number; model: string }
+  | { kind: "synthesis"; label: string; models: number }
+  | { kind: "delete-synthesis"; id: string }
   | { kind: "add-mcp"; name: string }
   | { kind: "edit-mcp"; name: string }
   | { kind: "rename-mcp"; from: string; to: string }
@@ -85,6 +87,8 @@ export function describeAction(action: StudioAction): string {
     case "run-finished": return `Campagne ${action.runId} : ${action.summary}`;
     case "delete-run": return `Supprime la campagne ${action.runId}`;
     case "retry-cases": return `Campagne ${action.runId}, relance : ${action.summary}`;
+    case "synthesis": return `Synthèse IA de la campagne ${action.label} (${action.models} modèles)`;
+    case "delete-synthesis": return `Supprime la synthèse IA ${action.id}`;
     case "judge-cases": return `Avis du juge IA (${action.model}) sur ${action.count} cas de la campagne ${action.runId}`;
     case "verdicts": return `Verdicts de la campagne ${action.runId} (${action.count} cas)`;
     case "add-mcp": return `Ajoute serveur MCP ${action.name}`;

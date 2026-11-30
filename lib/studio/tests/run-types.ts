@@ -127,6 +127,19 @@ export function campaignSuitesLabel(suiteNames: readonly string[], titles: Reado
   return named.length > 2 ? `${named[0]} +${named.length - 1}` : named.join(", ");
 }
 
+/**
+ * A campaign as people think of it (STUDIO-NOTES §24): a set of suites, run
+ * once per model. Its runs share this key: the suites, sorted, joined by "+".
+ */
+export function campaignGroupKey(suites: readonly string[]): string {
+  return [...new Set(suites)].sort().join("+");
+}
+
+/** Cases that ended without an answer (error, timeout): what « ↻ » counts. */
+export function failedCount(counts: Readonly<Record<CaseStatus, number>>): number {
+  return (counts.erreur ?? 0) + (counts.timeout ?? 0);
+}
+
 export function caseKey(item: { suite: string; id: string }): string {
   return `${item.suite}/${item.id}`;
 }

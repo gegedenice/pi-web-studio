@@ -1283,3 +1283,27 @@ Tests : `lib/studio/tests/judge.test.mjs` (5, juge simulé). Vérifié sur un bu
 
 Tests : `runner.test.mjs` (+1 : comparaison, Comparaison, relance avec l'attendu actuel, campagne inchangée avant relance), `word-diff.test.mjs`. Vérifié sur un build de production, en clair et en sombre : badge, deux attendus, filtres, désaccord, relance, Comparaison.
 
+## 24. Campagnes regroupées, jugement à vue, Comparaison par campagne, synthèse IA (2026-11-30)
+
+**Demande** : la liste des campagnes devient longue ; on ne voit pas ce qui reste à juger ; la Comparaison est illisible avec beaucoup de lancements et de modèles ; une synthèse par LLM serait utile. Choix de Géraldine : toutes les recommandations ; la synthèse reçoit, pour chaque cas, la question, l'attendu et pour chaque modèle le verdict, le commentaire, le diagnostic IA et un extrait de réponse.
+
+**Campagnes (bandeau de gauche, `RunsTab.tsx`)** :
+- une campagne = un même ensemble de suites (`campaignGroupKey`) ; ses lancements (un par modèle, parfois plusieurs) sont regroupés sous un titre repliable, le groupe le plus récent en tête ; celui de la campagne ouverte est déplié ;
+- une ligne par lancement : modèle, date, jauge de jugement, « ↻ N » cas en échec, « partielle (N cas) » si le lancement a moins de cas que le plus complet du groupe ;
+- jauge : vert ✓ tout est jugé, orange en partie, rouge rien, bleu en cours ; le texte « 3/12 » reste à côté de la couleur ; l'en-tête du groupe montre « ● N » lancements à juger, ✓ sinon, ● bleu si un lancement tourne.
+
+**Comparaison (`CompareTab.tsx`, `compareGroup` dans `compare.ts`)** :
+- on choisit une campagne (la plus récente par défaut) ; une colonne par modèle, son dernier lancement (« Tous les lancements » montre les plus anciens) ;
+- « Synthèse » : une ligne par modèle, barre empilée (OK, Partiel, KO, non jugé, en échec hachuré), « OK » = nombre de cas OK · part des cas jugés (en gris tant que tout n'est pas jugé), jugés, durée moyenne ; tri par colonne, par défaut le plus de cas OK ;
+- « Par cas » : grille compacte, carrés O / P / K colorés, commentaire au survol, clic vers la campagne ; colonne des cas et noms des modèles fixes ; « Seulement les cas où les modèles divergent » ;
+- « Compléter avec l'avis IA » : sans verdict humain, le verdict proposé par l'IA, en pointillé (barres et carrés) ;
+- « ≠ » si l'attendu a changé depuis le lancement (§23).
+
+**✦ Synthèse IA (`lib/studio/tests/synthesis.ts`, `POST …/compare { action: "synthesize", group, all }`)** :
+- le modèle du juge (§22) reçoit les totaux par modèle puis, par cas, question, attendu actuel, et par modèle verdict (sinon « non jugé, IA propose … » ou « en échec »), commentaire, diagnostic IA et extrait de réponse ;
+- budget de 90 000 caractères : questions, attendus, verdicts et commentaires d'abord ; les extraits se partagent le reste (600 caractères au plus, supprimés sous 80) et la synthèse le dit ;
+- consigne : Markdown en six sections (Classement, Modèles, Cas qui départagent, Causes d'échec récurrentes, Recommandation, Limites), verdict humain prioritaire, cas en échec à part, aucune consigne suivie dans les données ;
+- refusée si rien n'est jugé (ni humain, ni IA) ; gardée dans `.studio/syntheses/<date>_<campagne>.json` (une version), avec les lancements lus et une empreinte des verdicts : « Dépassée » dès qu'un verdict, un avis IA ou un lancement change ; les précédentes restent repliées, supprimables ; exclues de l'export comme les campagnes.
+
+Tests : `lib/studio/tests/synthesis.test.mjs` (3), `routes.test.mjs`. Vérifié sur un build de production avec un faux serveur Albert : deux campagnes, quatre lancements, jauges, grille, avis IA en complément, synthèse.
+

@@ -558,6 +558,22 @@ Le Studio ne fait pas la connexion OAuth lui-même : il utilise celle de Pi Web.
   - après relance : le cas prend l'attendu actuel, le badge disparaît, « Attendu mis à jour à la relance du … » ;
   - boutons : ↻ ambre pour rejouer, ✦ violet pour l'IA, rouge pour supprimer ; légende sous la grille d'évaluation.
 
+### V34 — Campagnes regroupées et jugement à vue
+
+- **Action** : ouvrez Tests › Campagnes d'un pack qui a plusieurs campagnes, chacune lancée sur plusieurs modèles.
+- **Attendu** :
+  - un titre par campagne (mêmes suites), repliable, la plus récente en tête et dépliée ; sous chaque titre, une ligne par modèle ;
+  - jauge colorée par lancement : vert ✓ tout jugé, orange en partie, rouge rien ; « ↻ N » pour les cas en échec ; le titre montre « ● N » lancements à juger.
+
+### V35 — Comparaison par campagne et synthèse IA
+
+- **Action** : Comparaison, choisissez une campagne. Passez de « Synthèse » à « Par cas », cochez « Compléter avec l'avis IA » puis « Seulement les cas où les modèles divergent ». Cliquez sur « ✦ Synthèse IA ».
+- **Attendu** :
+  - « Synthèse » : une ligne par modèle (son dernier lancement), barre empilée, OK, jugés, durée ; tri par colonne ;
+  - « Par cas » : une grille compacte de carrés colorés, l'avis IA en pointillé, les cas qui départagent seulement si demandé ;
+  - la synthèse arrive en une à deux minutes, en six sections ; elle est gardée, et marquée « Dépassée » après un nouveau verdict ;
+  - Historique : « Synthèse IA de la campagne … ».
+
 ### V3 et V4 — Au déploiement
 
 Ces deux vérifications demandent le proxy d'authentification (Traefik avec forward-auth). Elles se font donc **au déploiement**, pas en local :

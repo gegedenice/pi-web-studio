@@ -165,8 +165,9 @@ test("lot 2 through the API: suites, a campaign's verdicts, comparison, test too
   res = await json(await runRoute.GET(request("GET", "/x"), params({ pack: "lr", run: "../x" })));
   assert.deepEqual([res.status, res.body.code], [400, "invalidRun"]);
 
-  res = await json(await compareRoute.GET(request("GET", "/packs/lr/compare?suite=recherche"), pack));
+  res = await json(await compareRoute.GET(request("GET", "/packs/lr/compare?group=recherche"), pack));
   assert.deepEqual(res.body.comparison.columns.map((column) => column.model), ["fake/m1"]);
+  assert.deepEqual([res.body.comparison.group, res.body.comparison.columns[0].counts, res.body.syntheses], ["recherche", { ok: 1, partiel: 0, ko: 1, unjudged: 0, failed: 0 }, []]);
   assert.equal(res.body.comparison.cells["recherche/R-02"][runId].verdict, "ko");
   assert.equal((await json(await packRoute.GET(request("GET", "/x"), pack))).body.pack.journey.evaluate, "ready");
   assert.equal((await json(await runsRoute.GET(request("GET", "/x"), pack))).body.runs[0].reviewed, 2);

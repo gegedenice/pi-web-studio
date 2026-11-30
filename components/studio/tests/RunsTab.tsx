@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { MarkdownBody } from "@/components/MarkdownBody";
 import { useI18n } from "@/hooks/useI18n";
 import { errorMessage, packPath, studioFetch } from "@/lib/studio/client";
-import { campaignSuitesLabel, caseKey, isFailedCase, isJudgeableCase, type JudgeOpinion, type RunCase, type RunFile, type RunSummary, type Verdict, VERDICTS } from "@/lib/studio/tests/run-types";
+import { campaignGroupKey, campaignSuitesLabel, caseKey, failedCount, isFailedCase, isJudgeableCase, type JudgeOpinion, type RunCase, type RunFile, type RunSummary, type Verdict, VERDICTS } from "@/lib/studio/tests/run-types";
 import { Dialog, formatStudioDate, Notice, useUnsavedGuard } from "../StudioUi";
 import { wordDiff } from "@/lib/studio/word-diff";
 import { JudgePanel } from "./JudgePanel";
@@ -35,7 +35,7 @@ export function RunsTab({ packId, suites, defaultModel, externalChangeCount, sel
   onChanged: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
@@ -73,20 +73,7 @@ export function RunsTab({ packId, suites, defaultModel, externalChangeCount, sel
           <div className="studio-empty"><p>{suites.length ? t("studio.runs.empty") : t("studio.runs.noSuites")}</p></div>
         )}
         {runs && runs.length > 0 && (
-          <ul className="studio-item-list">
-            {runs.map((run) => (
-              <li key={run.runId}>
-                <button type="button" className={`studio-item${current === run.runId ? " is-selected" : ""}`} aria-current={current === run.runId ? "true" : undefined} onClick={() => onSelect(run.runId)}>
-                  <span className="studio-item-title is-text">{campaignSuitesLabel(run.suites, titles)}</span>
-                  <span className={`studio-badge is-run-${run.status}`}>{t(`studio.runs.runStatus.${run.status}`)}</span>
-                  <span className="studio-item-sub"><span className="studio-mono">{run.model.id}</span> · {run.startedByName}</span>
-                  <span className="studio-item-sub">
-                    {formatStudioDate(run.startedAt, locale)} · {t("studio.runs.reviewedCount", { reviewed: run.reviewed, total: run.total })}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <RunGroups runs={runs} titles={titles} current={current} onSelect={onSelect} />
         )}
       </aside>
       <div className="studio-detail-pane">
@@ -270,6 +257,87 @@ function LaunchDialog({ packId, suites, defaultModel, externalChangeCount, onClo
       <p className="studio-hint">{t("studio.runs.launchHint")}</p>
       {error && <Notice kind="error">{error}</Notice>}
     </Dialog>
+  );
+}
+
+/** How much of a run is judged, at a glance: green done, amber partly, red none, blue running. */
+export function JudgedGauge({ run }: { run: RunSummary }) {
+  const { t } = useI18n();
+  const judgeable = Math.max(0, run.total - failedCount(run.counts));
+  const state = run.status === "en-cours" ? "running" : judgeable > 0 && run.reviewed >= judgeable ? "done" : run.reviewed > 0 ? "partial" : "none";
+  return (
+    <span className={`studio-gauge is-${state}`} title={t(`studio.runs.gauge.${state}`)}>
+      <span className="studio-gauge-text">{state === "done" ? "✓ " : ""}{t("studio.runs.gaugeCount", { reviewed: run.reviewed, total: run.total })}</span>
+      <span className="studio-gauge-bar" aria-hidden="true"><span style={{ width: `${run.total ? Math.round((run.reviewed / run.total) * 100) : 0}%` }} /></span>
+    </span>
+  );
+}
+
+/**
+ * The campaigns on the left (STUDIO-NOTES §24): runs of the same suites under
+ * one heading, one line per model; the group holding the open run is unfolded.
+ */
+function RunGroups({ runs, titles, current, onSelect }: { runs: RunSummary[]; titles: Readonly<Record<string, string>>; current: string | null; onSelect: (runId: string) => void }) {
+  const { t, locale } = useI18n();
+  const groups = useMemo(() => {
+    const byKey = new Map<string, RunSummary[]>();
+    for (const run of runs) {
+      const key = campaignGroupKey(run.suites);
+      byKey.set(key, [...(byKey.get(key) ?? []), run]);
+    }
+    return [...byKey.entries()].map(([key, items]) => ({ key, items: items.sort((a, b) => b.startedAt.localeCompare(a.startedAt)) }))
+      .sort((a, b) => b.items[0].startedAt.localeCompare(a.items[0].startedAt));
+  }, [runs]);
+  const currentGroup = groups.find((group) => group.items.some((run) => run.runId === current))?.key ?? groups[0]?.key;
+  const [open, setOpen] = useState<Set<string>>(() => new Set(currentGroup ? [currentGroup] : []));
+  useEffect(() => {
+    if (currentGroup) setOpen((previous) => (previous.has(currentGroup) ? previous : new Set(previous).add(currentGroup)));
+  }, [currentGroup]);
+  const toggle = (key: string) => setOpen((previous) => {
+    const next = new Set(previous);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
+  return (
+    <ul className="studio-run-groups">
+      {groups.map((group) => {
+        const isOpen = open.has(group.key);
+        const latest = group.items[0];
+        const toJudge = group.items.filter((run) => run.status !== "en-cours" && run.reviewed < run.total - failedCount(run.counts)).length;
+        const fullSize = Math.max(...group.items.map((run) => run.total));
+        return (
+          <li key={group.key} className="studio-run-group">
+            <button type="button" className="studio-run-group-head" aria-expanded={isOpen} onClick={() => toggle(group.key)}>
+              <span className="studio-run-group-caret" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
+              <span className="studio-run-group-title">{campaignSuitesLabel(latest.suites, titles)}</span>
+              <span className="studio-hint">{formatStudioDate(latest.startedAt, locale).split(",")[0]}</span>
+              {group.items.some((run) => run.status === "en-cours")
+                ? <span className="studio-gauge-dot is-running" title={t("studio.runs.gauge.running")}>●</span>
+                : toJudge > 0
+                ? <span className="studio-gauge-dot is-partial" title={t("studio.runs.groupToJudge", { count: toJudge })}>● {toJudge}</span>
+                : <span className="studio-gauge-dot is-done" title={t("studio.runs.groupDone")}>✓</span>}
+            </button>
+            {isOpen && (
+              <ul className="studio-run-group-runs">
+                {group.items.map((run) => (
+                  <li key={run.runId}>
+                    <button type="button" className={`studio-run-line${current === run.runId ? " is-selected" : ""}`} aria-current={current === run.runId ? "true" : undefined} title={`${run.model.provider}/${run.model.id} · ${run.startedByName}`} onClick={() => onSelect(run.runId)}>
+                      <span className="studio-run-line-model studio-mono">{run.model.id}</span>
+                      <span className="studio-hint">{formatStudioDate(run.startedAt, locale)}</span>
+                      <JudgedGauge run={run} />
+                      {failedCount(run.counts) > 0 && <span className="studio-badge is-rerun-count" title={t("studio.runs.failedHint", { count: failedCount(run.counts) })}>↻ {failedCount(run.counts)}</span>}
+                      {run.total < fullSize && <span className="studio-hint">{t("studio.runs.partialRun", { count: run.total })}</span>}
+                      {run.status !== "terminee" && <span className={`studio-badge is-run-${run.status}`}>{t(`studio.runs.runStatus.${run.status}`)}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
