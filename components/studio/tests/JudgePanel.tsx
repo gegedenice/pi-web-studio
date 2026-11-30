@@ -7,27 +7,17 @@ import { formatStudioDate } from "../StudioUi";
 // « Avis du juge IA » in a campaign case (STUDIO-NOTES §22): advice next to
 // the tester's verdict, never in its place.
 
-export function JudgePanel({ opinion, pending, disabled, onAsk, onAdopt }: {
+export function JudgePanel({ opinion, pending, onAdopt }: {
   opinion?: JudgeOpinion;
   pending: boolean;
-  disabled: boolean;
-  onAsk: () => void;
   onAdopt: (opinion: JudgeOpinion) => void;
 }) {
   const { t, locale } = useI18n();
-  const ask = (
-    <button type="button" className="studio-button" disabled={disabled || pending} onClick={onAsk}>
-      {pending ? t("studio.judge.pending") : opinion ? t("studio.judge.askAgain") : t("studio.judge.ask")}
-    </button>
-  );
-  if (!opinion) {
+  if (!opinion || pending) {
     return (
       <section className="studio-judge is-empty">
-        <div className="studio-judge-head">
-          <h3 className="studio-subtitle">{t("studio.judge.title")}</h3>
-          {ask}
-        </div>
-        <p className="studio-hint">{pending ? t("studio.judge.pendingHint") : t("studio.judge.intro")}</p>
+        <h3 className="studio-subtitle">{t("studio.judge.title")}</h3>
+        <p className="studio-hint">{t("studio.judge.pendingHint")}</p>
       </section>
     );
   }
@@ -74,8 +64,7 @@ export function JudgePanel({ opinion, pending, disabled, onAsk, onAdopt }: {
         </table>
       </details>
       <div className="studio-list-actions">
-        <button type="button" className="studio-button" onClick={() => onAdopt(opinion)}>{t("studio.judge.adopt")}</button>
-        {ask}
+        <button type="button" className="studio-button is-ai" onClick={() => onAdopt(opinion)}>{t("studio.judge.adopt")}</button>
       </div>
       <p className="studio-hint">{t("studio.judge.advice")}</p>
     </section>

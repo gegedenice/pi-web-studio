@@ -1265,3 +1265,21 @@ Tests : `runner.test.mjs` (+3), `routes.test.mjs`. Vérifié sur un build de pro
 
 Tests : `lib/studio/tests/judge.test.mjs` (5, juge simulé). Vérifié sur un build de production avec un faux serveur « Albert API » servant l'agent (gemma) et le juge (gpt-oss-120b, `reasoning_effort: medium`) : avis d'un cas, « Reprendre cet avis », évaluation du reste de la campagne, une version par demande.
 
+## 23. Attendus modifiés depuis un run, filtres et couleurs (2026-11-30)
+
+**Demande** : modifier des attendus dans `tests/` sans perdre la traçabilité des campagnes jouées. Choix de Géraldine, au plus simple : la question ne change jamais et un cas n'est jamais retiré, seul l'attendu peut changer ; un seul badge ; « Relancer » prend la version actuelle de la suite ; le juge IA juge le cas tel qu'il a été joué (pas d'avis sur l'attendu actuel) ; pas de « rejuger sans relancer ».
+
+**Fonctionnement** (`lib/studio/tests/current-cases.ts`) :
+- à l'ouverture d'une campagne, le Studio lit les suites actuelles et compare l'attendu de chaque cas à celui de la campagne (espaces et retours à la ligne ignorés) ; `GET …/runs/<run>` renvoie `currentExpected` pour les cas qui diffèrent ;
+- rien n'est écrit dans `.studio/runs` : le cas garde l'attendu du run, référence du verdict et de l'avis IA ;
+- badge orange « Attendu modifié depuis ce run » sur la ligne ; dans le cas, « Attendu (run) » puis « Attendu actuel » pour information, mots ajoutés soulignés et retirés barrés (`lib/studio/word-diff.ts`) ; en tête de campagne, « N cas ont un attendu modifié depuis ce run » et « Les afficher » ;
+- Comparaison : « ≠ » dans les cellules dont l'attendu a changé depuis cette campagne ;
+- « Relancer » (un cas ou les cas en échec) reprend la requête, l'attendu et les sources de la suite actuelle ; le cas note « Attendu mis à jour à la relance du … » (`expectedUpdatedAt`) ; l'ancien attendu reste dans l'historique des versions.
+
+**Interface** :
+- filtres en tête de la liste des cas : Tous, En échec, Sans verdict, Attendu modifié, Désaccord IA / humain (le verdict en cours de saisie compte), avec leur nombre ; un filtre vide est masqué ;
+- dans un cas ouvert : requête et attendus, réponse, outils, avis IA s'il y en a un, « Votre verdict », puis une barre d'actions unique : ↻ Relancer, ✦ Demander l'avis de l'IA, Ouvrir la session ;
+- familles de boutons : action principale bleu plein ; rejouer (consomme des jetons) contour ambre et ↻ ; IA (avis consultatif) contour violet et ✦ ; neutre gris ; supprimer ou arrêter rouge. Badges : verdict humain plein, avis IA en pointillé, « changé depuis le run » ambre. Couleurs adaptées au thème sombre. Légende repliable sous la grille d'évaluation.
+
+Tests : `runner.test.mjs` (+1 : comparaison, Comparaison, relance avec l'attendu actuel, campagne inchangée avant relance), `word-diff.test.mjs`. Vérifié sur un build de production, en clair et en sombre : badge, deux attendus, filtres, désaccord, relance, Comparaison.
+

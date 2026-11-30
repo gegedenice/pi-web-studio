@@ -9,6 +9,7 @@ import { activeRunController, isJudging, isRunActive, markRunActive, markRunDone
 import type { CaseExecutor, CaseOutcome } from "./executor";
 import { caseKey, isFailedCase, type RunCase, type RunFile } from "./run-types";
 import { assertRunId, commitRun, createRunFile, makeRunId, newRunCase, readRun, updateRun } from "./runs";
+import { currentSuiteCases, sameText } from "./current-cases";
 import { listSuiteNames, readSuite } from "./suites";
 import { buildTranscript } from "./transcript";
 
@@ -293,6 +294,8 @@ export async function retryCases(packId: string, runIdInput: unknown, casesInput
   }
   const packCommit = (await packChangedSince(id, current.packCommit)) ? ((await headRevision()) ?? "").slice(0, 7) : "";
   const unsavedChanges = (await externalChanges(id)).length;
+  // The case as tests/ holds it now (STUDIO-NOTES §23); one gone from its suite keeps the campaign's.
+  const latest = currentSuiteCases(id);
   const controller = new AbortController();
   markRunActive(id, runId, controller);
   let run: RunFile;
@@ -304,6 +307,13 @@ export async function retryCases(packId: string, runIdInput: unknown, casesInput
       for (const item of file.cases) {
         if (!keys.includes(caseKey(item))) continue;
         item.status = "en-attente";
+        const latestCase = latest.get(caseKey(item));
+        if (latestCase) {
+          if (!sameText(latestCase.attendu, item.attendu)) item.expectedUpdatedAt = now;
+          item.requete = latestCase.requete;
+          item.attendu = latestCase.attendu;
+          item.sources = latestCase.sources;
+        }
         item.attempts = (item.attempts ?? 1) + 1;
         item.retriedAt = now;
         item.retriedBy = author.id;

@@ -547,6 +547,17 @@ Le Studio ne fait pas la connexion OAuth lui-même : il utilise celle de Pi Web.
   - sans le modèle configuré, un message clair, et rien ne démarre ;
   - Historique : « Avis du juge IA (Albert API/openai/gpt-oss-120b) sur N cas… ».
 
+### V33 — Attendu modifié depuis un run
+
+- **Action** : sur une campagne terminée et jugée, modifiez l'attendu d'un cas dans sa suite (Tests › Suites), enregistrez, puis rouvrez la campagne et le cas. Essayez les filtres. Ouvrez Comparaison. Enfin, « Relancer » ce cas.
+- **Attendu** :
+  - badge orange « Attendu modifié depuis ce run » sur la ligne, et en tête « 1 cas a un attendu modifié depuis ce run » ;
+  - dans le cas : « Attendu (run) » (référence du verdict) puis « Attendu actuel » avec les ajouts soulignés et les retraits barrés ; le verdict et l'avis IA sont inchangés ;
+  - le filtre « Attendu modifié » ne montre que ce cas ; « Désaccord IA / humain » montre les cas où votre verdict diffère de celui de l'IA ;
+  - Comparaison : « ≠ » dans la cellule de cette campagne ;
+  - après relance : le cas prend l'attendu actuel, le badge disparaît, « Attendu mis à jour à la relance du … » ;
+  - boutons : ↻ ambre pour rejouer, ✦ violet pour l'IA, rouge pour supprimer ; légende sous la grille d'évaluation.
+
 ### V3 et V4 — Au déploiement
 
 Ces deux vérifications demandent le proxy d'authentification (Traefik avec forward-auth). Elles se font donc **au déploiement**, pas en local :

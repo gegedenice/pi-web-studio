@@ -1,4 +1,6 @@
 import type { PackJourney } from "../types";
+import { changedExpectations } from "./current-cases";
+import type { SuiteCase } from "./parse";
 import { caseKey, type CaseStatus, type RunFile, type Verdict } from "./run-types";
 
 // Cases × campaigns (STUDIO.md lot 2, Comparaison): one row per case met in any
@@ -27,6 +29,8 @@ export interface ComparisonCell {
   status: CaseStatus;
   verdict: Verdict;
   comment: string;
+  /** The expected answer in tests/ changed since this campaign ran the case (STUDIO-NOTES §23). */
+  expectedChanged?: boolean;
 }
 
 export interface Comparison {
@@ -38,7 +42,7 @@ export interface Comparison {
   cells: Record<string, Record<string, ComparisonCell>>;
 }
 
-export function compareRuns(runs: RunFile[], suite?: string | null): Comparison {
+export function compareRuns(runs: RunFile[], suite?: string | null, current?: Map<string, SuiteCase>): Comparison {
   const rows = new Map<string, ComparisonRow>();
   const cells: Comparison["cells"] = {};
   const columns: ComparisonColumn[] = [];
@@ -57,10 +61,11 @@ export function compareRuns(runs: RunFile[], suite?: string | null): Comparison 
       startedAt: run.startedAt,
       packCommit: run.packCommit,
     });
+    const changed = current ? changedExpectations(run, current) : {};
     for (const item of cases) {
       const key = caseKey(item);
       if (!rows.has(key)) rows.set(key, { key, suite: item.suite, id: item.id, requete: item.requete });
-      (cells[key] ??= {})[run.runId] = { status: item.status, verdict: item.verdict, comment: item.comment };
+      (cells[key] ??= {})[run.runId] = { status: item.status, verdict: item.verdict, comment: item.comment, ...(key in changed ? { expectedChanged: true } : {}) };
     }
   }
   return {

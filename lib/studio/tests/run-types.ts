@@ -43,6 +43,8 @@ export interface RunCase {
   retriedBy?: string;
   /** The pack's version for the last attempt, when it is not the campaign's (`packCommit`). */
   packCommit?: string;
+  /** When « Relancer » brought in an expected answer edited in tests/ since the case was run (STUDIO-NOTES §23). */
+  expectedUpdatedAt?: string;
   /** The LLM judge's opinion (« Demander l'avis de l'IA », STUDIO-NOTES §22): advice, never the verdict. */
   judge?: JudgeOpinion;
 }

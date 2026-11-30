@@ -72,6 +72,19 @@ export function EvaluationGrid() {
         <li><span className="studio-badge is-verdict-partiel">{t("studio.runs.verdict.partiel")}</span> {t("studio.grid.rule.partiel")}</li>
         <li><span className="studio-badge is-verdict-ko">{t("studio.runs.verdict.ko")}</span> {t("studio.grid.rule.ko")}</li>
       </ul>
+      <details className="studio-legend">
+        <summary>{t("studio.legend.title")}</summary>
+        <ul>
+          <li><span className="studio-button is-primary is-sample">{t("studio.legend.sample")}</span> {t("studio.legend.primary")}</li>
+          <li><span className="studio-button is-rerun is-sample">{t("studio.runs.retryCase")}</span> {t("studio.legend.rerun")}</li>
+          <li><span className="studio-button is-ai is-sample">{t("studio.judge.ask")}</span> {t("studio.legend.ai")}</li>
+          <li><span className="studio-button is-sample">{t("studio.runs.openSession")}</span> {t("studio.legend.neutral")}</li>
+          <li><span className="studio-button is-danger is-sample">{t("studio.runs.delete")}</span> {t("studio.legend.danger")}</li>
+          <li><span className="studio-badge is-verdict-ok">{t("studio.runs.verdict.ok")}</span> {t("studio.legend.verdict")}</li>
+          <li><span className="studio-badge is-judge-verdict is-verdict-ko">{t("studio.judge.badge", { verdict: t("studio.runs.verdict.ko") })}</span> {t("studio.legend.judge")}</li>
+          <li><span className="studio-badge is-changed">{t("studio.runs.expectedChanged")}</span> {t("studio.legend.changed")}</li>
+        </ul>
+      </details>
     </details>
   );
 }

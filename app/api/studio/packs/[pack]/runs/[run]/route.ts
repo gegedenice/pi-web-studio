@@ -2,6 +2,7 @@ import { StudioError } from "@/lib/studio/errors";
 import { personName } from "@/lib/studio/identity";
 import { identityOf, readJsonBody, searchParam, studioHandle } from "@/lib/studio/route";
 import { piExecutor } from "@/lib/studio/tests/pi-executor";
+import { changedExpectations, currentSuiteCases } from "@/lib/studio/tests/current-cases";
 import { judgeCampaign, judgeCase, judgingProgress } from "@/lib/studio/tests/judge";
 import { campaignIsActive, retryCases, stopCampaign } from "@/lib/studio/tests/runner";
 import { deleteRun, readRun, saveVerdicts } from "@/lib/studio/tests/runs";
@@ -10,12 +11,13 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ pack: string; run: string }> };
 
-// GET …/runs/<run> — the campaign, polled every 2 s while it runs.
+// GET …/runs/<run> — the campaign, polled every 2 s while it runs; `currentExpected`:
+// the expected answers edited in tests/ since the campaign ran them (STUDIO-NOTES §23).
 export async function GET(_req: Request, { params }: Params) {
   const { pack, run } = await params;
   return studioHandle(async () => {
     const file = await readRun(pack, run);
-    return { run: file, startedByName: personName(file.startedBy), active: campaignIsActive(pack, file.runId), judging: judgingProgress(pack, file.runId) };
+    return { run: file, startedByName: personName(file.startedBy), active: campaignIsActive(pack, file.runId), judging: judgingProgress(pack, file.runId), currentExpected: changedExpectations(file, currentSuiteCases(pack)) };
   });
 }
 

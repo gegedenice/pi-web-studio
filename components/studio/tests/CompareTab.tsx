@@ -67,7 +67,8 @@ export function CompareTab({ packId, onOpenRun }: { packId: string; onOpenRun: (
                     const cell = comparison.cells[row.key]?.[column.runId];
                     if (!cell) return <td key={column.runId} className="studio-muted">—</td>;
                     return (
-                      <td key={column.runId} title={cell.comment || undefined}>
+                      <td key={column.runId} title={[cell.expectedChanged ? t("studio.compare.expectedChanged") : "", cell.comment].filter(Boolean).join(" · ") || undefined}>
+                        {cell.expectedChanged && <span className="studio-expected-mark" aria-label={t("studio.compare.expectedChanged")}>≠</span>}
                         {cell.verdict
                           ? <span className={`studio-badge is-verdict-${cell.verdict}`}>{t(`studio.runs.verdict.${cell.verdict}`)}</span>
                           : <span className={`studio-badge is-case-${cell.status}`}>{cell.status === "termine" ? t("studio.compare.notReviewed") : t(`studio.runs.status.${cell.status}`)}</span>}

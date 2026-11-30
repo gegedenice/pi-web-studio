@@ -6,12 +6,13 @@ import { useI18n } from "@/hooks/useI18n";
 import { errorMessage, packPath, studioFetch } from "@/lib/studio/client";
 import { campaignSuitesLabel, caseKey, isFailedCase, isJudgeableCase, type JudgeOpinion, type RunCase, type RunFile, type RunSummary, type Verdict, VERDICTS } from "@/lib/studio/tests/run-types";
 import { Dialog, formatStudioDate, Notice, useUnsavedGuard } from "../StudioUi";
+import { wordDiff } from "@/lib/studio/word-diff";
 import { JudgePanel } from "./JudgePanel";
 import type { SuiteSummary } from "./SuitesTab";
 
 interface ModelOption { id: string; name: string; provider: string }
 interface JudgingInfo { cases: string[]; batch: { done: number; total: number; failed: number; lastError?: string } | null; lastFailures: { failed: number; total: number; lastError?: string } | null }
-interface RunState { run: RunFile; startedByName?: string; active: boolean; judging?: JudgingInfo }
+interface RunState { run: RunFile; startedByName?: string; active: boolean; judging?: JudgingInfo; currentExpected?: Record<string, string> }
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
 const POLL_MS = 2000;
@@ -274,6 +275,9 @@ function LaunchDialog({ packId, suites, defaultModel, externalChangeCount, onClo
 
 interface Review { verdict: Verdict; comment: string }
 
+const CASE_FILTERS = ["all", "failed", "unjudged", "expected", "disagree"] as const;
+type CaseFilter = (typeof CASE_FILTERS)[number];
+
 function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }: {
   packId: string;
   titles: Readonly<Record<string, string>>;
@@ -381,6 +385,9 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
     }
   };
 
+  // Which cases the list shows (STUDIO-NOTES §23).
+  const [filter, setFilter] = useState<CaseFilter>("all");
+
   // « Demander l'avis de l'IA » (STUDIO-NOTES §22): the request waits for the judge.
   const [asking, setAsking] = useState<Set<string>>(new Set());
   const askJudge = async (key: string) => {
@@ -421,6 +428,16 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
   const unjudged = run.cases.filter((item) => isJudgeableCase(item) && !item.judge);
   const judging = state.judging;
   const judgingKeys = new Set([...(judging?.cases ?? []), ...asking]);
+  const currentExpected = state.currentExpected ?? {};
+  const changedCount = Object.keys(currentExpected).length;
+  const filterTests: Record<CaseFilter, (item: RunCase) => boolean> = {
+    all: () => true,
+    failed: isFailedCase,
+    unjudged: (item) => item.status === "termine" && !review(item).verdict,
+    expected: (item) => caseKey(item) in currentExpected,
+    disagree: (item) => Boolean(item.judge && review(item).verdict && review(item).verdict !== item.judge.verdict),
+  };
+  const shown = run.cases.filter(filterTests[filter]);
   const caseErrorText = (code: string) => { const key = `studio.error.${code}`; const text = t(key); return text === key ? code : text; };
   const caseError = (code: string) => {
     const key = `studio.runs.caseError.${code}`;
@@ -444,14 +461,14 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
         <div className="studio-list-actions">
           {state.active && <button type="button" className="studio-button is-danger" disabled={busy} onClick={() => void stop()}>{t("studio.runs.stop")}</button>}
           {judging?.batch ? (
-            <span className="studio-badge is-muted" aria-live="polite">{t("studio.judge.batchProgress", { done: judging.batch.done, total: judging.batch.total })}</span>
+            <span className="studio-badge is-judge-verdict" aria-live="polite">{t("studio.judge.batchProgress", { done: judging.batch.done, total: judging.batch.total })}</span>
           ) : !state.active && unjudged.length > 0 && (
-            <button type="button" className="studio-button" disabled={busy || judgingKeys.size > 0} title={t("studio.judge.allHint")} onClick={() => void judgeAll()}>
+            <button type="button" className="studio-button is-ai" disabled={busy || judgingKeys.size > 0} title={t("studio.judge.allHint")} onClick={() => void judgeAll()}>
               {t("studio.judge.all", { count: unjudged.length })}
             </button>
           )}
           {!state.active && failed.length > 0 && (
-            <button type="button" className="studio-button" disabled={busy} onClick={() => void retry("failed", 0)}>{failed.length === 1 ? t("studio.runs.retryFailedOne") : t("studio.runs.retryFailed", { count: failed.length })}</button>
+            <button type="button" className="studio-button is-rerun" disabled={busy} onClick={() => void retry("failed", 0)}>{failed.length === 1 ? t("studio.runs.retryFailedOne") : t("studio.runs.retryFailed", { count: failed.length })}</button>
           )}
           <button
             type="button"
@@ -478,30 +495,50 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
       {judging?.lastFailures && (
         <Notice kind="warning">{t("studio.judge.batchFailed", { failed: judging.lastFailures.failed, total: judging.lastFailures.total, reason: caseErrorText(judging.lastFailures.lastError ?? "") })}</Notice>
       )}
+      {changedCount > 0 && (
+        <Notice kind="warning" actions={filter !== "expected" ? <button type="button" className="studio-button" onClick={() => setFilter("expected")}>{t("studio.runs.expectedShow")}</button> : undefined}>
+          {changedCount === 1 ? t("studio.runs.expectedChangedNoticeOne") : t("studio.runs.expectedChangedNotice", { count: changedCount })}
+        </Notice>
+      )}
+      <div className="studio-case-filters" role="group" aria-label={t("studio.runs.filterLabel")}>
+        {CASE_FILTERS.map((entry) => {
+          const count = run.cases.filter(filterTests[entry]).length;
+          if (entry !== "all" && count === 0 && filter !== entry) return null;
+          return (
+            <button key={entry} type="button" className="studio-chip" aria-pressed={filter === entry} onClick={() => setFilter(entry)}>
+              {t(`studio.runs.filter.${entry}`)} <span className="studio-count">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+      {shown.length === 0 && <p className="studio-muted">{t("studio.runs.filterEmpty")}</p>}
       <ul className="studio-case-list">
-        {run.cases.map((item) => {
+        {shown.map((item) => {
           const key = caseKey(item);
           const current = review(item);
           const finished = item.status !== "en-attente" && item.status !== "en-cours";
           const open = openCase === key;
+          const newExpected = currentExpected[key];
+          const judgePending = judgingKeys.has(key);
           return (
             <li key={key} className={`studio-case is-${item.status}`}>
               <div className="studio-case-row">
-              <button type="button" className="studio-case-head" aria-expanded={open} onClick={() => setOpenCase(open ? null : key)}>
-                <span className="studio-mono">{item.suite} · {item.id}</span>
-                <span className="studio-case-query">{item.requete}</span>
-                <span className={`studio-badge is-case-${item.status}`}>{t(`studio.runs.status.${item.status}`)}</span>
-                {current.verdict && <span className={`studio-badge is-verdict-${current.verdict}`}>{t(`studio.runs.verdict.${current.verdict}`)}</span>}
-                {item.judge && <span className={`studio-badge is-judge-verdict is-verdict-${item.judge.verdict}`} title={t("studio.judge.badgeHint")}>{t("studio.judge.badge", { verdict: t(`studio.runs.verdict.${item.judge.verdict}`) })}</span>}
-                {judgingKeys.has(key) && <span className="studio-badge is-muted">{t("studio.judge.pending")}</span>}
-                {(item.attempts ?? 1) > 1 && <span className="studio-badge is-muted" title={t("studio.runs.attemptsHint")}>{t("studio.runs.attempts", { count: item.attempts ?? 1 })}</span>}
-                <span className="studio-muted">{formatDuration(item.durationMs)}</span>
-              </button>
-              {!state.active && isFailedCase(item) && (
-                <button type="button" className="studio-button studio-case-retry" disabled={busy} title={t("studio.runs.retryCaseHint")} onClick={() => void retry([key], 0)}>
-                  {t("studio.runs.retryCase")}
+                <button type="button" className="studio-case-head" aria-expanded={open} onClick={() => setOpenCase(open ? null : key)}>
+                  <span className="studio-mono">{item.suite} · {item.id}</span>
+                  <span className="studio-case-query">{item.requete}</span>
+                  {newExpected !== undefined && <span className="studio-badge is-changed" title={t("studio.runs.expectedChangedHint")}>{t("studio.runs.expectedChanged")}</span>}
+                  <span className={`studio-badge is-case-${item.status}`}>{t(`studio.runs.status.${item.status}`)}</span>
+                  {current.verdict && <span className={`studio-badge is-verdict-${current.verdict}`}>{t(`studio.runs.verdict.${current.verdict}`)}</span>}
+                  {item.judge && <span className={`studio-badge is-judge-verdict is-verdict-${item.judge.verdict}`} title={t("studio.judge.badgeHint")}>{t("studio.judge.badge", { verdict: t(`studio.runs.verdict.${item.judge.verdict}`) })}</span>}
+                  {judgePending && <span className="studio-badge is-judge-verdict">{t("studio.judge.pending")}</span>}
+                  {(item.attempts ?? 1) > 1 && <span className="studio-badge is-muted" title={t("studio.runs.attemptsHint")}>{t("studio.runs.attempts", { count: item.attempts ?? 1 })}</span>}
+                  <span className="studio-muted">{formatDuration(item.durationMs)}</span>
                 </button>
-              )}
+                {!state.active && isFailedCase(item) && (
+                  <button type="button" className="studio-button is-rerun studio-case-retry" disabled={busy} title={t("studio.runs.retryCaseHint")} onClick={() => void retry([key], 0)}>
+                    {t("studio.runs.retryCase")}
+                  </button>
+                )}
               </div>
               {open && (
                 <div className="studio-case-body">
@@ -509,8 +546,27 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
                     <section>
                       <h3 className="studio-subtitle">{t("studio.runs.query")}</h3>
                       <p className="studio-prewrap">{item.requete}</p>
-                      <h3 className="studio-subtitle">{t("studio.runs.expected")}</h3>
+                      <h3 className="studio-subtitle">
+                        {newExpected !== undefined ? t("studio.runs.expectedRun") : t("studio.runs.expected")}
+                      </h3>
+                      {newExpected !== undefined && <p className="studio-hint">{t("studio.runs.expectedRunHint")}</p>}
                       <p className="studio-prewrap">{item.attendu || t("studio.runs.none")}</p>
+                      {newExpected !== undefined && (
+                        <div className="studio-expected-current">
+                          <h3 className="studio-subtitle">
+                            {t("studio.runs.expectedCurrent")} <span className="studio-badge is-changed">{t("studio.runs.expectedChanged")}</span>
+                          </h3>
+                          <p className="studio-hint">{t("studio.runs.expectedCurrentHint")}</p>
+                          <p className="studio-prewrap studio-diff">
+                            {wordDiff(item.attendu, newExpected).map((part, index) => (
+                              part.kind === "same" ? <span key={index}>{part.text}</span>
+                                : part.kind === "added" ? <ins key={index}>{part.text}</ins>
+                                  : <del key={index}>{part.text}</del>
+                            ))}
+                          </p>
+                        </div>
+                      )}
+                      {item.expectedUpdatedAt && <p className="studio-hint">{t("studio.runs.expectedUpdated", { date: formatStudioDate(item.expectedUpdatedAt, locale) })}</p>}
                       {item.sources && (<><h3 className="studio-subtitle">{t("studio.runs.sources")}</h3><p className="studio-prewrap">{item.sources}</p></>)}
                     </section>
                     <section>
@@ -539,17 +595,12 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
                       ))}
                     </section>
                   )}
-                  {isJudgeableCase(item) && (
-                    <JudgePanel
-                      opinion={item.judge}
-                      pending={judgingKeys.has(key)}
-                      disabled={Boolean(judging?.batch)}
-                      onAsk={() => void askJudge(key)}
-                      onAdopt={(opinion) => adopt(item, opinion)}
-                    />
+                  {(item.judge || judgePending) && (
+                    <JudgePanel opinion={item.judge} pending={judgePending} onAdopt={(opinion) => adopt(item, opinion)} />
                   )}
                   {finished && (
                     <section className="studio-review">
+                      <h3 className="studio-subtitle">{t("studio.runs.yourVerdict")}</h3>
                       <div className="studio-segmented" role="group" aria-label={t("studio.runs.verdictLabel")}>
                         {VERDICTS.map((verdict) => (
                           <button key={verdict} type="button" aria-pressed={current.verdict === verdict} onClick={() => setReview(item, { verdict: current.verdict === verdict ? null : verdict })}>
@@ -559,16 +610,35 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
                       </div>
                       <label className="studio-visually-hidden" htmlFor={`studio-comment-${key}`}>{t("studio.runs.comment")}</label>
                       <textarea id={`studio-comment-${key}`} className="studio-textarea" rows={2} maxLength={2000} placeholder={t("studio.runs.comment")} value={current.comment} onChange={(event) => setReview(item, { comment: event.target.value })} />
-                      <div className="studio-list-actions">
-                        {item.sessionId && <a className="studio-button" href={`/?session=${encodeURIComponent(item.sessionId)}`} target="_blank" rel="noreferrer">{t("studio.runs.openSession")}</a>}
-                        {!state.active && !isFailedCase(item) && (
-                          <button type="button" className="studio-button" disabled={busy} title={t("studio.runs.retryCaseHint")} onClick={() => void retry([key], item.verdict || item.comment ? 1 : 0)}>
-                            {t("studio.runs.retryCase")}
-                          </button>
-                        )}
-                        {item.reviewedBy && <span className="studio-hint">{t("studio.runs.reviewedBy", { by: item.reviewedBy, date: formatStudioDate(item.reviewedAt, locale) })}</span>}
-                      </div>
+                      {item.reviewedBy && <p className="studio-hint">{t("studio.runs.reviewedBy", { by: item.reviewedBy, date: formatStudioDate(item.reviewedAt, locale) })}</p>}
                     </section>
+                  )}
+                  {finished && (
+                    <div className="studio-case-actions">
+                      {!state.active && (
+                        <button
+                          type="button"
+                          className="studio-button is-rerun"
+                          disabled={busy}
+                          title={newExpected !== undefined ? t("studio.runs.retryCaseExpectedHint") : t("studio.runs.retryCaseHint")}
+                          onClick={() => void retry([key], item.verdict || item.comment ? 1 : 0)}
+                        >
+                          {t("studio.runs.retryCase")}
+                        </button>
+                      )}
+                      {isJudgeableCase(item) && (
+                        <button
+                          type="button"
+                          className="studio-button is-ai"
+                          disabled={judgePending || Boolean(judging?.batch)}
+                          title={t("studio.judge.intro")}
+                          onClick={() => void askJudge(key)}
+                        >
+                          {judgePending ? t("studio.judge.pending") : item.judge ? t("studio.judge.askAgain") : t("studio.judge.ask")}
+                        </button>
+                      )}
+                      {item.sessionId && <a className="studio-button" href={`/?session=${encodeURIComponent(item.sessionId)}`} target="_blank" rel="noreferrer">{t("studio.runs.openSession")}</a>}
+                    </div>
                   )}
                 </div>
               )}
