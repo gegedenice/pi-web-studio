@@ -146,7 +146,7 @@ function tableInput(meta: unknown, cases: unknown): string {
     { titre: text(record.titre), skill: text(record.skill) },
     cases.map((item) => {
       const row = item && typeof item === "object" ? item as Record<string, unknown> : {};
-      return { id: text(row.id).trim(), requete: text(row.requete), attendu: text(row.attendu), sources: text(row.sources) };
+      return { id: text(row.id).trim(), requete: text(row.requete), attendu: text(row.attendu), sources: text(row.sources), contexte: text(row.contexte), relances: text(row.relances) };
     }),
   );
 }

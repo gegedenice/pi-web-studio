@@ -16,8 +16,17 @@ export interface SuiteCase {
   requete: string;
   attendu: string;
   sources: string;
+  /** Optional (spec S2): the user's context, `niveau: doctorant; discipline: histoire`, injected before the request. */
+  contexte: string;
+  /** Optional (spec S2): the user's next messages, separated by `;;`, one per turn of the agent. */
+  relances: string;
   /** 1-based line of the row in the file. */
   line: number;
+}
+
+/** The follow-up messages of a case (`relances`), in order, empty ones left out. */
+export function splitFollowUps(relances: string | undefined): string[] {
+  return (relances ?? "").split(";;").map((part) => part.trim()).filter(Boolean);
 }
 
 export interface ParsedSuite {
@@ -29,7 +38,7 @@ export interface ParsedSuite {
 /** Case ids name transcript files (`cases/<id>.md`): letters, digits, `-`, `_`, `.`. */
 export const CASE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
-type Column = "id" | "requete" | "attendu" | "sources";
+type Column = "id" | "requete" | "attendu" | "sources" | "contexte" | "relances";
 
 export function normalizeHeading(text: string): string {
   return text
@@ -50,6 +59,10 @@ const HEADINGS: Record<string, Column> = {
   "reponse attendue": "attendu",
   "sources attendues": "sources",
   "sources": "sources",
+  "contexte": "contexte",
+  "contexte usager": "contexte",
+  "relances": "relances",
+  "relance": "relances",
 };
 
 /** Splits a table row on unescaped `|`, without the outer pipes; `\|` becomes `|`. */
@@ -141,7 +154,7 @@ export function parseSuite(raw: string): ParsedSuite {
       issues.push({ severity: "error", code: "suiteRowColumns", line: lineNumber, params: { found: cells.length, expected: columns.length } });
       continue;
     }
-    const row: Record<Column, string> = { id: "", requete: "", attendu: "", sources: "" };
+    const row: Record<Column, string> = { id: "", requete: "", attendu: "", sources: "", contexte: "", relances: "" };
     columns.forEach((column, position) => {
       if (column) row[column] = cells[position];
     });
@@ -178,14 +191,22 @@ function escapeCell(value: string): string {
   return value.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim();
 }
 
-/** The file for a suite edited in the table view: header, then the four columns of the spec. */
-export function serializeSuite(meta: SuiteMeta, cases: Pick<SuiteCase, "id" | "requete" | "attendu" | "sources">[]): string {
+/**
+ * The file for a suite edited in the table view: header, then the four columns
+ * of the spec, and `contexte` / `relances` (spec S2) only when a case uses them.
+ */
+export function serializeSuite(meta: SuiteMeta, cases: (Pick<SuiteCase, "id" | "requete" | "attendu" | "sources"> & Partial<Pick<SuiteCase, "contexte" | "relances">>)[]): string {
   const header: Record<string, string> = {};
   if (meta.titre?.trim()) header.titre = meta.titre.trim();
   if (meta.skill?.trim()) header.skill = meta.skill.trim();
   const parts: string[] = [];
   if (Object.keys(header).length) parts.push(`---\n${dump(header, { lineWidth: -1 })}---\n`);
-  const rows = [
+  const extended = cases.some((item) => item.contexte?.trim() || item.relances?.trim());
+  const rows = extended ? [
+    "| id | requête | attendu | sources attendues | contexte | relances |",
+    "|----|---------|---------|-------------------|----------|----------|",
+    ...cases.map((item) => `| ${escapeCell(item.id)} | ${escapeCell(item.requete)} | ${escapeCell(item.attendu)} | ${escapeCell(item.sources)} | ${escapeCell(item.contexte ?? "")} | ${escapeCell(item.relances ?? "")} |`),
+  ] : [
     "| id | requête | attendu | sources attendues |",
     "|----|---------|---------|-------------------|",
     ...cases.map((item) => `| ${escapeCell(item.id)} | ${escapeCell(item.requete)} | ${escapeCell(item.attendu)} | ${escapeCell(item.sources)} |`),

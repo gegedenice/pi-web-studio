@@ -574,6 +574,20 @@ Le Studio ne fait pas la connexion OAuth lui-même : il utilise celle de Pi Web.
   - la synthèse arrive en une à deux minutes, en six sections ; elle est gardée, et marquée « Dépassée » après un nouveau verdict ;
   - Historique : « Synthèse IA de la campagne … ».
 
+### V36 — Tests en plusieurs tours et contexte (S2)
+
+- **Action** : dans une suite, renseignez pour CADRAGE-10 la requête « revue sur l'IA dans les bibliothèques » et la relance « 1c, 2a, 3 a+d+e, 4 OK » ; pour un autre cas, un contexte `niveau: doctorant; finalité: thèse`. Lancez une campagne.
+- **Attendu** :
+  - le fichier de la suite a deux colonnes de plus, et seulement si un cas les utilise ;
+  - CADRAGE-10 se joue en deux tours dans la même session ; le cas montre « 2 tour(s) sur 2 menés à terme » et l'échange tour par tour ; le fichier de cas montre les deux tours ;
+  - le cas avec contexte montre « contexte joint » sur le premier message, et l'agent ne redemande pas le niveau ;
+  - si un tour échoue avant la dernière relance (429), le cas est « Incomplet » et « Relancer les cas en échec » le reprend.
+
+### V37 — Attendu modifié : onglets et test supprimé (S4)
+
+- **Action** : dans `literature-review-banc-essai`, ouvrez SOCLE-05 dans les runs du 06/11 et du 15/11, puis SOCLE-02. Supprimez un cas d'une suite et rouvrez une campagne qui l'a joué.
+- **Attendu** : SOCLE-05 porte le badge, avec les onglets « Attendu (run) » (ouvert) et « Attendu actuel » ; SOCLE-02 ne le porte pas ; le cas supprimé porte « Test supprimé ou renommé depuis ce run ». Aucun fichier de `.studio/runs` ne change.
+
 ### V3 et V4 — Au déploiement
 
 Ces deux vérifications demandent le proxy d'authentification (Traefik avec forward-auth). Elles se font donc **au déploiement**, pas en local :

@@ -3,7 +3,7 @@ import { allowFileRoot } from "../../file-access";
 import { startRpcSession } from "../../rpc-manager";
 import { getSessionEntries, invalidateSessionListCache } from "../../session-reader";
 import type { CaseExecutor, CaseOutcome, CaseRequest } from "./executor";
-import { collectToolCalls, finalAnswer, lastTurnError, type TranscriptMessage } from "./transcript";
+import { collectToolCalls, exchangeTurns, finalAnswer, lastTurnError, type TranscriptMessage } from "./transcript";
 
 // One test case in a fresh pi-web session (STUDIO.md lot 2): cwd = the pack,
 // the campaign's model, no history, the pack's test tools. The session stays
@@ -54,37 +54,50 @@ export const piExecutor: CaseExecutor = {
 
     let outcome: "done" | "timeout" | "stopped" | "awaiting" = "done";
     let promptError: string | undefined;
+    // Spec S2: the request, then each follow-up once the agent's turn has ended normally.
+    const turns = [request.message, ...(request.followUps ?? [])];
+    let turnsPlayed = 0;
+    let turnError: string | undefined;
     try {
       await session.send({ type: "set_session_name", name: request.sessionName });
-      const finished = new Promise<void>((resolve) => {
-        const off = session.onEvent((event) => {
-          if (event.type === "prompt_error") promptError = String((event as { errorMessage?: unknown }).errorMessage ?? "error");
-          if (event.type === "prompt_done") {
-            off();
-            resolve();
-          }
+      for (const text of turns) {
+        const finished = new Promise<void>((resolve) => {
+          const off = session.onEvent((event) => {
+            if (event.type === "prompt_error") promptError = String((event as { errorMessage?: unknown }).errorMessage ?? "error");
+            if (event.type === "prompt_done") {
+              off();
+              resolve();
+            }
+          });
         });
-      });
-      await session.send({ type: "prompt", message: request.message });
+        await session.send({ type: "prompt", message: text });
 
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let poll: ReturnType<typeof setInterval> | undefined;
-      let onAbort: (() => void) | undefined;
-      const interrupted = new Promise<"timeout" | "stopped" | "awaiting">((resolve) => {
-        timer = setTimeout(() => resolve("timeout"), request.timeoutMs);
-        // A run waiting on an extension dialog would wait for a person forever.
-        poll = setInterval(() => { if (session.isAwaitingInput()) resolve("awaiting"); }, AWAITING_INPUT_POLL_MS);
-        onAbort = () => resolve("stopped");
-        request.signal.addEventListener("abort", onAbort, { once: true });
-      });
-      const result = await Promise.race([finished.then(() => "done" as const), interrupted]);
-      clearTimeout(timer);
-      clearInterval(poll);
-      if (onAbort) request.signal.removeEventListener("abort", onAbort);
-      outcome = result;
-      if (result !== "done") {
-        await session.send({ type: "abort" }).catch(() => undefined);
-        await Promise.race([finished, new Promise((resolve) => setTimeout(resolve, ABORT_GRACE_MS))]);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let poll: ReturnType<typeof setInterval> | undefined;
+        let onAbort: (() => void) | undefined;
+        const interrupted = new Promise<"timeout" | "stopped" | "awaiting">((resolve) => {
+          // The delay is per turn: a three-turn case gets it three times.
+          timer = setTimeout(() => resolve("timeout"), request.timeoutMs);
+          // A run waiting on an extension dialog would wait for a person forever.
+          poll = setInterval(() => { if (session.isAwaitingInput()) resolve("awaiting"); }, AWAITING_INPUT_POLL_MS);
+          onAbort = () => resolve("stopped");
+          if (request.signal.aborted) resolve("stopped");
+          else request.signal.addEventListener("abort", onAbort, { once: true });
+        });
+        const result = await Promise.race([finished.then(() => "done" as const), interrupted]);
+        clearTimeout(timer);
+        clearInterval(poll);
+        if (onAbort) request.signal.removeEventListener("abort", onAbort);
+        outcome = result;
+        if (result !== "done") {
+          await session.send({ type: "abort" }).catch(() => undefined);
+          await Promise.race([finished, new Promise((resolve) => setTimeout(resolve, ABORT_GRACE_MS))]);
+          break;
+        }
+        // The turn's own error (the model's, or the prompt's) stops the exchange there.
+        turnError = promptError ?? lastTurnError(sessionMessages(session.sessionFile || undefined));
+        if (turnError) break;
+        turnsPlayed++;
       }
     } catch (error) {
       promptError = error instanceof Error ? error.message : String(error);
@@ -97,14 +110,19 @@ export const piExecutor: CaseExecutor = {
     invalidateSessionListCache();
 
     const messages = sessionMessages(sessionFile);
-    const turnError = lastTurnError(messages);
-    const status: CaseOutcome["status"] = outcome === "timeout" ? "timeout" : outcome !== "done" || promptError || turnError ? "erreur" : "termine";
+    turnError = turnError ?? promptError ?? (turnsPlayed === turns.length ? lastTurnError(messages) : undefined);
+    const failed: CaseOutcome["status"] = outcome === "timeout" ? "timeout" : outcome !== "done" || turnError ? "erreur" : "termine";
+    // A turn before the last ended in error or timeout: the next follow-up was never sent (spec S2).
+    const stoppedEarly = (failed === "erreur" || failed === "timeout") && outcome !== "stopped" && outcome !== "awaiting" && turnsPlayed < turns.length - 1;
+    const status: CaseOutcome["status"] = stoppedEarly ? "incomplet" : failed;
     const error = outcome === "timeout" ? "timeout"
       : outcome === "stopped" ? "stopped"
         : outcome === "awaiting" ? "awaitingInput"
-          : promptError ?? turnError;
+          : turnError;
     return {
       status,
+      turnsPlayed,
+      ...(turns.length > 1 ? { exchange: exchangeTurns(messages) } : {}),
       ...(error ? { error } : {}),
       durationMs,
       tokens: { input: stats?.tokens?.input ?? 0, output: stats?.tokens?.output ?? 0 },

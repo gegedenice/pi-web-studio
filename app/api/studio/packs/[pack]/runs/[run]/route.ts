@@ -2,7 +2,7 @@ import { StudioError } from "@/lib/studio/errors";
 import { personName } from "@/lib/studio/identity";
 import { identityOf, readJsonBody, searchParam, studioHandle } from "@/lib/studio/route";
 import { piExecutor } from "@/lib/studio/tests/pi-executor";
-import { changedExpectations, currentSuiteCases } from "@/lib/studio/tests/current-cases";
+import { changedExpectations, currentSuiteCases, missingCases } from "@/lib/studio/tests/current-cases";
 import { judgeCampaign, judgeCase, judgingProgress } from "@/lib/studio/tests/judge";
 import { campaignIsActive, retryCases, stopCampaign } from "@/lib/studio/tests/runner";
 import { deleteRun, readRun, saveVerdicts } from "@/lib/studio/tests/runs";
@@ -17,7 +17,7 @@ export async function GET(_req: Request, { params }: Params) {
   const { pack, run } = await params;
   return studioHandle(async () => {
     const file = await readRun(pack, run);
-    return { run: file, startedByName: personName(file.startedBy), active: campaignIsActive(pack, file.runId), judging: judgingProgress(pack, file.runId), currentExpected: changedExpectations(file, currentSuiteCases(pack)) };
+    return { run: file, startedByName: personName(file.startedBy), active: campaignIsActive(pack, file.runId), judging: judgingProgress(pack, file.runId), currentExpected: changedExpectations(file, currentSuiteCases(pack)), missingCases: missingCases(pack, file) };
   });
 }
 

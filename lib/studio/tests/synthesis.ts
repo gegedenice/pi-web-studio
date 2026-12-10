@@ -10,7 +10,7 @@ import { slugify } from "../slug";
 import { type GroupComparison, compareGroup } from "./compare";
 import { currentSuiteCases } from "./current-cases";
 import { callJudgeModel, judgeModelName, type JudgeCaller } from "./judge";
-import { caseKey, type RunFile } from "./run-types";
+import { caseKey, isFailedCase, type RunFile } from "./run-types";
 import { readRuns } from "./runs";
 import { listSuites } from "./suites";
 
@@ -96,13 +96,19 @@ export function synthesisUserPrompt(comparison: GroupComparison, runs: Map<strin
     ...comparison.columns.map((column) => `- ${column.model} : ${column.counts.ok} OK, ${column.counts.partiel} Partiel, ${column.counts.ko} KO, ${column.counts.unjudged} non jugés, ${column.counts.failed} en échec ; avis IA sur les non jugés : ${column.aiCounts.ok} OK, ${column.aiCounts.partiel} Partiel, ${column.aiCounts.ko} KO${column.avgDurationMs ? ` ; durée moyenne ${Math.round(column.avgDurationMs / 1000)} s` : ""}.`),
   ].join("\n");
   const caseBlock = (excerpt: number) => comparison.rows.map((row) => {
-    const lines = [`### ${row.suite} · ${row.id}`, `Question : ${cut(row.requete, FIELD_MAX)}`, `Attendu : ${cut(row.attendu || "(aucun)", FIELD_MAX)}`];
+    const first = comparison.columns.map((column) => runs.get(column.runId)?.cases.find((candidate) => caseKey(candidate) === row.key)).find(Boolean);
+    const lines = [
+      `### ${row.suite} · ${row.id}`,
+      `Question : ${cut(row.requete, FIELD_MAX)}`,
+      ...(first?.relances ? [`Relances de l'usager : ${cut(first.relances, FIELD_MAX)}`] : []),
+      `Attendu : ${cut(row.attendu || "(aucun)", FIELD_MAX)}`,
+    ];
     for (const column of comparison.columns) {
       const cell = comparison.cells[row.key]?.[column.runId];
       const item = runs.get(column.runId)?.cases.find((candidate) => caseKey(candidate) === row.key);
       if (!cell || !item) continue;
       const verdict = cell.verdict ? cell.verdict.toUpperCase()
-        : cell.status === "erreur" || cell.status === "timeout" ? `en échec (${cell.status === "timeout" ? "délai" : cut(item.error ?? "erreur", 80)})`
+        : isFailedCase(cell) ? `en échec (${cell.status === "timeout" ? "délai" : cell.status === "incomplet" ? `incomplet, ${cut(item.error ?? "erreur", 60)}` : cut(item.error ?? "erreur", 80)})`
           : cell.judgeVerdict ? `non jugé, IA propose ${cell.judgeVerdict.toUpperCase()}` : "non jugé";
       const parts = [`- ${column.model} : ${verdict}`];
       if (cell.comment) parts.push(`commentaire : ${cut(cell.comment, FIELD_MAX)}`);

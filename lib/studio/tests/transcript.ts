@@ -26,6 +26,10 @@ export interface TranscriptHeader {
   attendu: string;
   sources: string;
   error?: string;
+  /** Spec S2. */
+  contexte?: string;
+  relances?: string[];
+  turnsPlayed?: number;
 }
 
 const SHORT = 2000;
@@ -92,6 +96,22 @@ export function finalAnswer(messages: TranscriptMessage[]): string {
   return "";
 }
 
+/**
+ * The exchange turn by turn (spec S2): each user message and the agent's last
+ * text before the next one. One turn for a case without follow-ups.
+ */
+export function exchangeTurns(messages: TranscriptMessage[]): { user: string; answer: string }[] {
+  const turns: { user: string; answer: string }[] = [];
+  for (const message of messages) {
+    if (message.role === "user") turns.push({ user: textOf(message.content), answer: "" });
+    else if (message.role === "assistant" && turns.length) {
+      const text = textOf(message.content);
+      if (text) turns[turns.length - 1].answer = text;
+    }
+  }
+  return turns;
+}
+
 /** The error the model's last turn ended on, if it ended on one. */
 export function lastTurnError(messages: TranscriptMessage[]): string | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -124,6 +144,13 @@ export function buildTranscript(header: TranscriptHeader, messages: TranscriptMe
     "",
     quote(header.attendu),
     ...(header.sources ? ["", `Sources attendues : ${header.sources}`] : []),
+    ...(header.contexte ? ["", "## Contexte de l'usager", "", quote(header.contexte)] : []),
+    ...(header.relances?.length ? [
+      "",
+      `## Relances (${header.turnsPlayed ?? 0} tour(s) sur ${header.relances.length + 1} menés à terme)`,
+      "",
+      ...header.relances.map((text, index) => `${index + 1}. ${text}`),
+    ] : []),
     "",
     "## Déroulé",
   ];

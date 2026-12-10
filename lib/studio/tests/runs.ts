@@ -205,9 +205,13 @@ export async function saveVerdicts(packId: string, runIdInput: unknown, verdicts
   return run;
 }
 
-export function newRunCase(base: Pick<RunCase, "suite" | "id" | "requete" | "attendu" | "sources">): RunCase {
+export function newRunCase(base: Pick<RunCase, "suite" | "id" | "requete" | "attendu" | "sources"> & { contexte?: string; relances?: string }): RunCase {
+  const { contexte, relances, ...rest } = base;
   return {
-    ...base,
+    ...rest,
+    // Spec S2: kept only when used, so four-column suites give the same run files as before.
+    ...(contexte?.trim() ? { contexte: contexte.trim() } : {}),
+    ...(relances?.trim() ? { relances: relances.trim() } : {}),
     status: "en-attente",
     durationMs: 0,
     tokens: { input: 0, output: 0 },

@@ -1,7 +1,7 @@
 import type { PackJourney } from "../types";
 import { changedExpectations } from "./current-cases";
 import type { SuiteCase } from "./parse";
-import { campaignGroupKey, caseKey, type CaseStatus, type RunFile, type Verdict } from "./run-types";
+import { campaignGroupKey, caseKey, isFailedCase, type CaseStatus, type RunFile, type Verdict } from "./run-types";
 
 // Cases × campaigns (STUDIO.md lot 2, Comparaison): one row per case met in any
 // campaign, one column per campaign, the verdict (or the status) in each cell.
@@ -180,7 +180,7 @@ export function compareGroup(runs: RunFile[], groupKey?: string | null, options:
         ...(key in changed ? { expectedChanged: true } : {}),
       };
       if (item.verdict) counts[item.verdict]++;
-      else if (item.status === "erreur" || item.status === "timeout") counts.failed++;
+      else if (isFailedCase(item)) counts.failed++;
       else counts.unjudged++;
       if (!item.verdict && item.judge) aiCounts[item.judge.verdict]++;
       if (item.status === "termine" && item.durationMs > 0) {

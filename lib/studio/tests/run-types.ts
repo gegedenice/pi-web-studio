@@ -1,6 +1,7 @@
 // Campaign files (STUDIO.md §2.4), shared by the server and the pages: no Node imports.
 
-export const CASE_STATUSES = ["en-attente", "en-cours", "termine", "erreur", "timeout"] as const;
+/** `incomplet` (spec S2): a turn before the last ended in error or timeout, the next follow-up was not sent. */
+export const CASE_STATUSES = ["en-attente", "en-cours", "termine", "erreur", "timeout", "incomplet"] as const;
 export type CaseStatus = (typeof CASE_STATUSES)[number];
 export const VERDICTS = ["ok", "partiel", "ko"] as const;
 export type Verdict = (typeof VERDICTS)[number] | null;
@@ -26,6 +27,14 @@ export interface RunCase {
   status: CaseStatus;
   durationMs: number;
   tokens: { input: number; output: number };
+  /** Spec S2: the user's context (the suite's `contexte` cell), put before the request as a block. */
+  contexte?: string;
+  /** Spec S2: the follow-up messages (the suite's `relances` cell, `;;`-separated). */
+  relances?: string;
+  /** Turns of the agent that ended normally, when the case has follow-ups. */
+  turnsPlayed?: number;
+  /** The exchange turn by turn (user message, agent's answer), when the case has follow-ups. */
+  exchange?: { user: string; answer: string }[];
   /** Relative to the run folder: `cases/<id>.md`. */
   transcript: string;
   sessionId?: string;
@@ -86,7 +95,7 @@ export function isJudgeableCase(item: Pick<RunCase, "status" | "answer">): boole
 
 /** A case that ended without an answer to judge: what « Relancer les cas en échec » runs again. */
 export function isFailedCase(item: Pick<RunCase, "status">): boolean {
-  return item.status === "erreur" || item.status === "timeout";
+  return item.status === "erreur" || item.status === "timeout" || item.status === "incomplet";
 }
 
 export interface RunFile {
@@ -137,7 +146,7 @@ export function campaignGroupKey(suites: readonly string[]): string {
 
 /** Cases that ended without an answer (error, timeout): what « ↻ » counts. */
 export function failedCount(counts: Readonly<Record<CaseStatus, number>>): number {
-  return (counts.erreur ?? 0) + (counts.timeout ?? 0);
+  return (counts.erreur ?? 0) + (counts.timeout ?? 0) + (counts.incomplet ?? 0);
 }
 
 export function caseKey(item: { suite: string; id: string }): string {

@@ -9,7 +9,9 @@ import { activeRunController, isJudging, isRunActive, markRunActive, markRunDone
 import type { CaseExecutor, CaseOutcome } from "./executor";
 import { caseKey, isFailedCase, type RunCase, type RunFile } from "./run-types";
 import { assertRunId, commitRun, createRunFile, makeRunId, newRunCase, readRun, updateRun } from "./runs";
+import { parseContextCell, withContext } from "../user-context";
 import { currentSuiteCases, sameText } from "./current-cases";
+import { splitFollowUps } from "./parse";
 import { listSuiteNames, readSuite } from "./suites";
 import { buildTranscript } from "./transcript";
 
@@ -66,7 +68,7 @@ export function planCampaign(packId: string, input: StartCampaignInput) {
     if (hasErrors(suite.issues)) throw new StudioError("suiteInvalid", 422, { name }, suite.issues);
     for (const item of suite.cases) {
       if (keep && !keep.includes(`${name}/${item.id}`)) continue;
-      cases.push(newRunCase({ suite: name, id: item.id, requete: item.requete, attendu: item.attendu, sources: item.sources }));
+      cases.push(newRunCase({ suite: name, id: item.id, requete: item.requete, attendu: item.attendu, sources: item.sources, contexte: item.contexte, relances: item.relances }));
     }
   }
   if (!cases.length) throw new StudioError("campaignEmpty", 400);
@@ -87,6 +89,7 @@ function summaryOf(run: RunFile): string {
   const parts = [`${run.cases.length} cas`, `${count("termine")} terminés`];
   if (count("erreur")) parts.push(`${count("erreur")} en erreur`);
   if (count("timeout")) parts.push(`${count("timeout")} hors délai`);
+  if (count("incomplet")) parts.push(`${count("incomplet")} incomplets`);
   if (run.status === "arretee") parts.push("arrêtée");
   return parts.join(", ");
 }
@@ -100,7 +103,9 @@ async function runCase(packId: string, packDir: string, run: RunFile, item: RunC
     packId,
     packDir,
     caseId: item.id,
-    message: item.requete,
+    // Spec S2: the context block before the request, then the follow-ups turn by turn.
+    message: withContext(item.requete, parseContextCell(item.contexte)),
+    followUps: splitFollowUps(item.relances),
     model: run.model,
     thinkingLevel: run.options.thinkingLevel,
     tools: run.options.tools,
@@ -129,12 +134,21 @@ async function runCase(packId: string, packDir: string, run: RunFile, item: RunC
     attendu: item.attendu,
     sources: item.sources,
     ...(outcome.error ? { error: outcome.error } : {}),
+    ...(item.contexte ? { contexte: item.contexte } : {}),
+    ...(item.relances ? { relances: splitFollowUps(item.relances), turnsPlayed: outcome.turnsPlayed ?? 0 } : {}),
   }, outcome.messages);
   writePackTextAtomic(resolvePackPath(packId, `${runDirRel(run.runId)}/${item.transcript}`), transcript);
   await updateRun(packId, run.runId, (current) => {
     const target = current.cases.find((candidate) => candidate.suite === item.suite && candidate.id === item.id);
     if (!target) return;
     target.status = outcome.status;
+    if (target.relances) {
+      target.turnsPlayed = outcome.turnsPlayed ?? 0;
+      target.exchange = (outcome.exchange ?? []).map((turn) => ({ user: turn.user.slice(0, 5000), answer: turn.answer.slice(0, 20_000) }));
+    } else {
+      delete target.turnsPlayed;
+      delete target.exchange;
+    }
     target.durationMs = outcome.durationMs;
     target.tokens = outcome.tokens;
     target.answer = outcome.answer.slice(0, 50_000);
@@ -313,6 +327,10 @@ export async function retryCases(packId: string, runIdInput: unknown, casesInput
           item.requete = latestCase.requete;
           item.attendu = latestCase.attendu;
           item.sources = latestCase.sources;
+          if (latestCase.contexte.trim()) item.contexte = latestCase.contexte.trim();
+          else delete item.contexte;
+          if (latestCase.relances.trim()) item.relances = latestCase.relances.trim();
+          else delete item.relances;
         }
         item.attempts = (item.attempts ?? 1) + 1;
         item.retriedAt = now;
@@ -323,7 +341,7 @@ export async function retryCases(packId: string, runIdInput: unknown, casesInput
         item.comment = "";
         item.durationMs = 0;
         item.tokens = { input: 0, output: 0 };
-        for (const field of ["answer", "error", "toolCalls", "sessionId", "sessionFile", "reviewedBy", "reviewedAt", "judge"] as const) delete item[field];
+        for (const field of ["answer", "error", "toolCalls", "sessionId", "sessionFile", "reviewedBy", "reviewedAt", "judge", "turnsPlayed", "exchange"] as const) delete item[field];
       }
     });
   } catch (error) {

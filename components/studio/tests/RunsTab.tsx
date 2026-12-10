@@ -6,13 +6,15 @@ import { useI18n } from "@/hooks/useI18n";
 import { errorMessage, packPath, studioFetch } from "@/lib/studio/client";
 import { campaignGroupKey, campaignSuitesLabel, caseKey, failedCount, isFailedCase, isJudgeableCase, type JudgeOpinion, type RunCase, type RunFile, type RunSummary, type Verdict, VERDICTS } from "@/lib/studio/tests/run-types";
 import { Dialog, formatStudioDate, Notice, useUnsavedGuard } from "../StudioUi";
+import { splitFollowUps } from "@/lib/studio/tests/parse";
+import { splitContextBlock } from "@/lib/studio/user-context";
 import { wordDiff } from "@/lib/studio/word-diff";
 import { JudgePanel } from "./JudgePanel";
 import type { SuiteSummary } from "./SuitesTab";
 
 interface ModelOption { id: string; name: string; provider: string }
 interface JudgingInfo { cases: string[]; batch: { done: number; total: number; failed: number; lastError?: string } | null; lastFailures: { failed: number; total: number; lastError?: string } | null }
-interface RunState { run: RunFile; startedByName?: string; active: boolean; judging?: JudgingInfo; currentExpected?: Record<string, string> }
+interface RunState { run: RunFile; startedByName?: string; active: boolean; judging?: JudgingInfo; currentExpected?: Record<string, string>; missingCases?: string[] }
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
 const POLL_MS = 2000;
@@ -455,6 +457,8 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
 
   // Which cases the list shows (STUDIO-NOTES §23).
   const [filter, setFilter] = useState<CaseFilter>("all");
+  // Spec S4: which expected answer each case shows, the run's (the verdict's reference) by default.
+  const [expectedTab, setExpectedTab] = useState<Record<string, "run" | "current">>({});
 
   // « Demander l'avis de l'IA » (STUDIO-NOTES §22): the request waits for the judge.
   const [asking, setAsking] = useState<Set<string>>(new Set());
@@ -497,12 +501,13 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
   const judging = state.judging;
   const judgingKeys = new Set([...(judging?.cases ?? []), ...asking]);
   const currentExpected = state.currentExpected ?? {};
+  const missing = new Set(state.missingCases ?? []);
   const changedCount = Object.keys(currentExpected).length;
   const filterTests: Record<CaseFilter, (item: RunCase) => boolean> = {
     all: () => true,
     failed: isFailedCase,
     unjudged: (item) => item.status === "termine" && !review(item).verdict,
-    expected: (item) => caseKey(item) in currentExpected,
+    expected: (item) => caseKey(item) in currentExpected || missing.has(caseKey(item)),
     disagree: (item) => Boolean(item.judge && review(item).verdict && review(item).verdict !== item.judge.verdict),
   };
   const shown = run.cases.filter(filterTests[filter]);
@@ -595,6 +600,7 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
                   <span className="studio-mono">{item.suite} · {item.id}</span>
                   <span className="studio-case-query">{item.requete}</span>
                   {newExpected !== undefined && <span className="studio-badge is-changed" title={t("studio.runs.expectedChangedHint")}>{t("studio.runs.expectedChanged")}</span>}
+                  {missing.has(key) && <span className="studio-badge is-muted" title={t("studio.runs.caseMissingHint")}>{t("studio.runs.caseMissing")}</span>}
                   <span className={`studio-badge is-case-${item.status}`}>{t(`studio.runs.status.${item.status}`)}</span>
                   {current.verdict && <span className={`studio-badge is-verdict-${current.verdict}`}>{t(`studio.runs.verdict.${current.verdict}`)}</span>}
                   {item.judge && <span className={`studio-badge is-judge-verdict is-verdict-${item.judge.verdict}`} title={t("studio.judge.badgeHint")}>{t("studio.judge.badge", { verdict: t(`studio.runs.verdict.${item.judge.verdict}`) })}</span>}
@@ -614,24 +620,58 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
                     <section>
                       <h3 className="studio-subtitle">{t("studio.runs.query")}</h3>
                       <p className="studio-prewrap">{item.requete}</p>
-                      <h3 className="studio-subtitle">
-                        {newExpected !== undefined ? t("studio.runs.expectedRun") : t("studio.runs.expected")}
-                      </h3>
-                      {newExpected !== undefined && <p className="studio-hint">{t("studio.runs.expectedRunHint")}</p>}
-                      <p className="studio-prewrap">{item.attendu || t("studio.runs.none")}</p>
-                      {newExpected !== undefined && (
-                        <div className="studio-expected-current">
-                          <h3 className="studio-subtitle">
-                            {t("studio.runs.expectedCurrent")} <span className="studio-badge is-changed">{t("studio.runs.expectedChanged")}</span>
-                          </h3>
-                          <p className="studio-hint">{t("studio.runs.expectedCurrentHint")}</p>
-                          <p className="studio-prewrap studio-diff">
-                            {wordDiff(item.attendu, newExpected).map((part, index) => (
-                              part.kind === "same" ? <span key={index}>{part.text}</span>
-                                : part.kind === "added" ? <ins key={index}>{part.text}</ins>
-                                  : <del key={index}>{part.text}</del>
+                      {item.contexte && (
+                        <>
+                          <h3 className="studio-subtitle">{t("studio.runs.context")}</h3>
+                          <p className="studio-prewrap studio-context-cell">{item.contexte}</p>
+                        </>
+                      )}
+                      {item.relances && (
+                        <>
+                          <h3 className="studio-subtitle">{t("studio.runs.followUps")}</h3>
+                          <ol className="studio-follow-ups">{splitFollowUps(item.relances).map((text, index) => <li key={index}>{text}</li>)}</ol>
+                        </>
+                      )}
+                      {missing.has(key) && <Notice kind="info">{t("studio.runs.caseMissingHint")}</Notice>}
+                      {newExpected === undefined ? (
+                        <>
+                          <h3 className="studio-subtitle">{t("studio.runs.expected")}</h3>
+                          <p className="studio-prewrap">{item.attendu || t("studio.runs.none")}</p>
+                        </>
+                      ) : (
+                        <div className="studio-expected-tabs">
+                          <div className="studio-tabs is-small" role="tablist" aria-label={t("studio.runs.expected")}>
+                            {(["run", "current"] as const).map((tab) => (
+                              <button
+                                key={tab}
+                                type="button"
+                                role="tab"
+                                className="studio-tab"
+                                aria-selected={(expectedTab[key] ?? "run") === tab}
+                                onClick={() => setExpectedTab((current) => ({ ...current, [key]: tab }))}
+                              >
+                                {tab === "run" ? t("studio.runs.expectedRun") : t("studio.runs.expectedCurrent")}
+                              </button>
                             ))}
-                          </p>
+                            <span className="studio-badge is-changed">{t("studio.runs.expectedChanged")}</span>
+                          </div>
+                          {(expectedTab[key] ?? "run") === "run" ? (
+                            <>
+                              <p className="studio-hint">{t("studio.runs.expectedRunHint")}</p>
+                              <p className="studio-prewrap">{item.attendu || t("studio.runs.none")}</p>
+                            </>
+                          ) : (
+                            <div className="studio-expected-current">
+                              <p className="studio-hint">{t("studio.runs.expectedCurrentHint")}</p>
+                              <p className="studio-prewrap studio-diff">
+                                {wordDiff(item.attendu, newExpected).map((part, index) => (
+                                  part.kind === "same" ? <span key={index}>{part.text}</span>
+                                    : part.kind === "added" ? <ins key={index}>{part.text}</ins>
+                                      : <del key={index}>{part.text}</del>
+                                ))}
+                              </p>
+                            </div>
+                          )}
                         </div>
                       )}
                       {item.expectedUpdatedAt && <p className="studio-hint">{t("studio.runs.expectedUpdated", { date: formatStudioDate(item.expectedUpdatedAt, locale) })}</p>}
@@ -640,7 +680,19 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
                     <section>
                       <h3 className="studio-subtitle">{t("studio.runs.answer")}</h3>
                       {item.error && <Notice kind="error">{caseError(item.error)}</Notice>}
-                      {item.answer ? <div className="studio-answer"><MarkdownBody>{item.answer}</MarkdownBody></div> : !item.error && <p className="studio-muted">{finished ? t("studio.runs.noAnswer") : t("studio.runs.waiting")}</p>}
+                      {item.relances && finished && (
+                        <p className="studio-hint">{t("studio.runs.turnsPlayed", { played: item.turnsPlayed ?? 0, total: splitFollowUps(item.relances).length + 1 })}</p>
+                      )}
+                      {(item.exchange?.length ?? 0) > 1 ? (
+                        <ol className="studio-exchange">
+                          {item.exchange!.map((turn, index) => (
+                            <li key={index}>
+                              <p className="studio-exchange-user"><strong>{t("studio.runs.turnUser", { n: index + 1 })}</strong> {splitContextBlock(turn.user).context !== null && <span className="studio-badge is-muted">{t("studio.chat.contextAttached")}</span>} {splitContextBlock(turn.user).message}</p>
+                              {turn.answer ? <div className="studio-answer"><MarkdownBody>{turn.answer}</MarkdownBody></div> : <p className="studio-muted">{t("studio.runs.noAnswer")}</p>}
+                            </li>
+                          ))}
+                        </ol>
+                      ) : item.answer ? <div className="studio-answer"><MarkdownBody>{item.answer}</MarkdownBody></div> : !item.error && <p className="studio-muted">{finished ? t("studio.runs.noAnswer") : t("studio.runs.waiting")}</p>}
                     </section>
                   </div>
                   {item.retriedAt && (

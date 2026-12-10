@@ -1307,3 +1307,24 @@ Tests : `runner.test.mjs` (+1 : comparaison, Comparaison, relance avec l'attendu
 
 Tests : `lib/studio/tests/synthesis.test.mjs` (3), `routes.test.mjs`. Vérifié sur un build de production avec un faux serveur Albert : deux campagnes, quatre lancements, jauges, grille, avis IA en complément, synthèse.
 
+## 25. Spécifications « banc d'essai v2 » (2026-12-10)
+
+Spécifications de Géraldine pour le pack `literature-review-banc-essai-2` (cadrage de la revue par questions-réponses) : S2 et S4 en priorité 1 (avant le POC de mi-janvier 2027), S3 et S1 en priorité 2, S5 plus tard. Règle commune : les fichiers de `.studio/runs` existants ne sont jamais modifiés ; les tableaux à quatre colonnes restent valides.
+
+### 25.1 S2 — Contexte et tests en plusieurs tours
+
+- Deux colonnes facultatives après les quatre actuelles : `contexte` (`niveau: doctorant; discipline: histoire; finalité: thèse`) et `relances` (messages séparés par `;;`). Reconnues à leur titre comme les autres (`lib/studio/tests/parse.ts`) ; l'éditeur en tableau les montre ; le fichier n'a six colonnes que si un cas les utilise.
+- Le contexte devient le bloc `<contexte_usager>` de S1 (`lib/studio/user-context.ts`, partagé avec l'encart du chat), placé avant la requête. Clés sans casse ni accents (`niveau`, `discipline`, `sujet`, `finalité`, `langues`, `précisions`) ; une clé inconnue va dans « précisions » ; `<` et `>` retirés.
+- Le lanceur (`pi-executor.ts`) envoie la requête puis chaque relance dans la même session, une fois le tour précédent terminé. Le délai s'applique **par tour**. Si un tour autre que le dernier finit en erreur ou hors délai, la relance suivante ne part pas et le cas est **« incomplet »** (nouveau statut, compté avec les échecs : « Relancer les cas en échec » le reprend).
+- Le cas garde `contexte`, `relances`, les tours menés à terme et l'échange tour par tour (`exchange`) ; le fichier de cas montre le contexte, les relances et tous les tours ; le verdict porte sur l'ensemble. Le juge IA reçoit l'échange complet ; la synthèse, les relances.
+- Une relance de cas reprend aussi le contexte et les relances actuels de la suite.
+- « L'export Excel » de la spécification : le Studio n'en a pas ; l'export du pack (zip) contient les suites au format Markdown avec les deux colonnes.
+
+### 25.2 S4 — Compléments au badge « attendu modifié » (§23)
+
+- Les deux attendus sont dans deux onglets, « Attendu (run) » par défaut (référence du verdict) et « Attendu actuel » (différences marquées).
+- « Test supprimé ou renommé depuis ce run » (badge gris dans la liste, note dans le cas) quand la suite n'existe plus ou n'a plus cet identifiant ; une suite illisible ne déclenche rien (`missingCases`). Le filtre « Attendu modifié » les inclut.
+- Rien n'est écrit dans `.studio/runs`.
+
+Tests : `runner.test.mjs` (+1), `pi-executor-turns.integration.test.mjs` (trois tours dans une vraie session pi, faux modèle ; tour en échec → incomplet, relance suivante jamais envoyée), `user-context.test.mjs` (2), `parse.test.mjs`. Vérifié sur un build de production : éditeur à six colonnes, cas en trois tours avec contexte joint, onglets, test supprimé.
+

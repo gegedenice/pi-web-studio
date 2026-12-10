@@ -5,7 +5,7 @@ import { MarkdownBody } from "@/components/MarkdownBody";
 import { useI18n } from "@/hooks/useI18n";
 import { errorMessage, packPath, studioFetch } from "@/lib/studio/client";
 import type { GroupCell, GroupComparison, ModelColumn } from "@/lib/studio/tests/compare";
-import { campaignSuitesLabel } from "@/lib/studio/tests/run-types";
+import { campaignSuitesLabel, isFailedCase } from "@/lib/studio/tests/run-types";
 import type { SynthesisListItem } from "@/lib/studio/tests/synthesis";
 import { ConfirmDialog, formatStudioDate, Notice } from "../StudioUi";
 
@@ -221,7 +221,7 @@ export function CompareTab({ packId, onOpenRun }: { packId: string; onOpenRun: (
                     const cell = comparison.cells[row.key]?.[column.runId];
                     if (!cell) return <td key={column.runId} className="studio-muted">—</td>;
                     const { verdict, ai } = shownVerdict(cell, withAi);
-                    const failed = cell.status === "erreur" || cell.status === "timeout";
+                    const failed = isFailedCase(cell);
                     const text = verdict ? t(`studio.runs.verdict.${verdict}`) : failed ? t("studio.compare.failed") : t("studio.compare.unjudged");
                     return (
                       <td key={column.runId} className="studio-grid-cell">

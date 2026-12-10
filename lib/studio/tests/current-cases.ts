@@ -21,6 +21,27 @@ export function currentSuiteCases(packId: string): Map<string, SuiteCase> {
   return cases;
 }
 
+/**
+ * The cases of `run` that tests/ no longer holds (spec S4, « Test supprimé ou
+ * renommé depuis ce run »): their suite is gone, or it was read and has no
+ * such id. A suite that cannot be read now says nothing either way.
+ */
+export function missingCases(packId: string, run: RunFile): string[] {
+  const names = new Set(listSuiteNames(packId));
+  const readable = new Map<string, Set<string>>();
+  for (const name of new Set(run.cases.map((item) => item.suite))) {
+    if (!names.has(name)) continue;
+    try {
+      readable.set(name, new Set(readSuite(packId, name).cases.map((item) => item.id)));
+    } catch {
+      // unreadable: not reported as missing
+    }
+  }
+  return run.cases
+    .filter((item) => !names.has(item.suite) || (readable.has(item.suite) && !readable.get(item.suite)!.has(item.id)))
+    .map(caseKey);
+}
+
 /** Spaces and line breaks aside: a re-wrapped expected answer is the same one. */
 export function sameText(a: string, b: string): boolean {
   const normalize = (text: string) => text.replace(/\s+/g, " ").trim();

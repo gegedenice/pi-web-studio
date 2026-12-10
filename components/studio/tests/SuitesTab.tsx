@@ -17,7 +17,7 @@ export interface SuiteSummary {
   issues: ValidationIssue[];
 }
 
-interface SuiteRow { id: string; requete: string; attendu: string; sources: string }
+interface SuiteRow { id: string; requete: string; attendu: string; sources: string; contexte: string; relances: string }
 
 interface SuiteDocument extends SuiteSummary {
   raw: string;
@@ -162,7 +162,7 @@ function SuiteEditor({ packId, name, skills, advanced, onChanged, onRenamed, onD
     setSuite(doc);
     setTitre(doc.meta.titre ?? "");
     setSkill(doc.meta.skill ?? "");
-    setRows(doc.cases.map(({ id, requete, attendu, sources }) => ({ id, requete, attendu, sources })));
+    setRows(doc.cases.map(({ id, requete, attendu, sources, contexte, relances }) => ({ id, requete, attendu, sources, contexte: contexte ?? "", relances: relances ?? "" })));
     setRaw(doc.raw);
     setIssues(doc.issues);
   };
@@ -180,7 +180,7 @@ function SuiteEditor({ packId, name, skills, advanced, onChanged, onRenamed, onD
 
   const tableDirty = suite !== null && (
     titre !== (suite.meta.titre ?? "") || skill !== (suite.meta.skill ?? "")
-    || JSON.stringify(rows) !== JSON.stringify(suite.cases.map(({ id, requete, attendu, sources }) => ({ id, requete, attendu, sources })))
+    || JSON.stringify(rows) !== JSON.stringify(suite.cases.map(({ id, requete, attendu, sources, contexte, relances }) => ({ id, requete, attendu, sources, contexte: contexte ?? "", relances: relances ?? "" })))
   );
   const dirty = suite !== null && (rawMode ? raw !== suite.raw : tableDirty);
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
@@ -272,6 +272,8 @@ function SuiteEditor({ packId, name, skills, advanced, onChanged, onRenamed, onD
                   <th scope="col">{t("studio.tests.colQuery")}</th>
                   <th scope="col">{t("studio.tests.colExpected")}</th>
                   <th scope="col">{t("studio.tests.colSources")}</th>
+                  <th scope="col" title={t("studio.tests.colContextHint")}>{t("studio.tests.colContext")}</th>
+                  <th scope="col" title={t("studio.tests.colFollowUpsHint")}>{t("studio.tests.colFollowUps")}</th>
                   <th scope="col"><span className="studio-visually-hidden">{t("studio.tests.actions")}</span></th>
                 </tr>
               </thead>
@@ -282,6 +284,8 @@ function SuiteEditor({ packId, name, skills, advanced, onChanged, onRenamed, onD
                     <td><textarea className="studio-textarea" aria-label={t("studio.tests.colQuery")} rows={2} value={row.requete} onChange={(event) => setCell(index, "requete", event.target.value)} /></td>
                     <td><textarea className="studio-textarea" aria-label={t("studio.tests.colExpected")} rows={2} value={row.attendu} onChange={(event) => setCell(index, "attendu", event.target.value)} /></td>
                     <td><input className="studio-input" aria-label={t("studio.tests.colSources")} value={row.sources} onChange={(event) => setCell(index, "sources", event.target.value)} /></td>
+                    <td><textarea className="studio-textarea" aria-label={t("studio.tests.colContext")} rows={2} placeholder={t("studio.tests.colContextPlaceholder")} value={row.contexte} onChange={(event) => setCell(index, "contexte", event.target.value)} /></td>
+                    <td><textarea className="studio-textarea" aria-label={t("studio.tests.colFollowUps")} rows={2} placeholder={t("studio.tests.colFollowUpsPlaceholder")} value={row.relances} onChange={(event) => setCell(index, "relances", event.target.value)} /></td>
                     <td><button type="button" className="studio-link-button" onClick={() => setRows((current) => current.filter((_, i) => i !== index))}>{t("studio.tests.removeRow")}</button></td>
                   </tr>
                 ))}
@@ -289,7 +293,7 @@ function SuiteEditor({ packId, name, skills, advanced, onChanged, onRenamed, onD
             </table>
           </div>
           <div>
-            <button type="button" className="studio-button" onClick={() => setRows((current) => [...current, { id: nextCaseId(current), requete: "", attendu: "", sources: "" }])}>{t("studio.tests.addRow")}</button>
+            <button type="button" className="studio-button" onClick={() => setRows((current) => [...current, { id: nextCaseId(current), requete: "", attendu: "", sources: "", contexte: "", relances: "" }])}>{t("studio.tests.addRow")}</button>
           </div>
         </>
       )}
