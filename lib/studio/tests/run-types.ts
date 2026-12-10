@@ -33,6 +33,8 @@ export interface RunCase {
   relances?: string;
   /** Turns of the agent that ended normally, when the case has follow-ups. */
   turnsPlayed?: number;
+  /** Spec S3: each ```mermaid block of the agent's answers, parsed or not (mermaid's own parser). */
+  mermaid?: { status: "rendu" | "erreur" | "non-verifie"; error?: string }[];
   /** The exchange turn by turn (user message, agent's answer), when the case has follow-ups. */
   exchange?: { user: string; answer: string }[];
   /** Relative to the run folder: `cases/<id>.md`. */

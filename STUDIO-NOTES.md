@@ -1328,3 +1328,13 @@ Spécifications de Géraldine pour le pack `literature-review-banc-essai-2` (cad
 
 Tests : `runner.test.mjs` (+1), `pi-executor-turns.integration.test.mjs` (trois tours dans une vraie session pi, faux modèle ; tour en échec → incomplet, relance suivante jamais envoyée), `user-context.test.mjs` (2), `parse.test.mjs`. Vérifié sur un build de production : éditeur à six colonnes, cas en trois tours avec contexte joint, onglets, test supprimé.
 
+### 25.3 S3 — Mermaid dans le chat et dans les cas
+
+pi-web rendait déjà les blocs ```` ```mermaid ```` (`components/MermaidBlock.tsx`, mermaid chargé à la demande, tous les types dont `mindmap` et `flowchart`), dans le chat comme dans la vue des cas (`MarkdownBody`), avec un téléchargement SVG. Ajouts :
+- une erreur de syntaxe montre le message de mermaid puis le code, jamais un cadre vide (avant : « Diagramme invalide » seul) ;
+- un bouton « Copier le code » à côté de « SVG » ;
+- les libellés du bloc en français dans le Studio (clés `i18n.*` de pi-web ajoutées aux dictionnaires du Studio, l'anglais inchangé) ;
+- dans le fichier de cas, une section « Diagrammes Mermaid » : `1. mermaid : rendu` ou `2. mermaid : erreur (<message>)` pour chaque bloc des réponses de l'agent ; le cas l'enregistre aussi (`mermaid`) et la vue du cas résume « N rendu(s), N en erreur ». La vérification est l'analyseur de mermaid (`lib/studio/tests/mermaid-check.ts`) dans un worker, avec un DOMPurify inerte que mermaid exige sans DOM ; ce bouchon reste dans le worker. Faute de mermaid ou au-delà de 20 s : « non vérifié ».
+
+Tests : `mermaid-check.test.mjs`, `MermaidBlock.test.mjs`. Vérifié sur un build de production : carte `mindmap` rendue dans le chat, bloc invalide avec message et code, fichier de cas annoté.
+

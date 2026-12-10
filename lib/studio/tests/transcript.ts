@@ -26,6 +26,8 @@ export interface TranscriptHeader {
   attendu: string;
   sources: string;
   error?: string;
+  /** Spec S3: one line per ```mermaid block of the agent's answers. */
+  mermaid?: string[];
   /** Spec S2. */
   contexte?: string;
   relances?: string[];
@@ -181,5 +183,6 @@ export function buildTranscript(header: TranscriptHeader, messages: TranscriptMe
     }
   }
   lines.push("", "## Réponse finale", "", finalAnswer(messages) || "_(aucune)_", "");
+  if (header.mermaid?.length) lines.push("## Diagrammes Mermaid", "", ...header.mermaid, "");
   return lines.join("\n");
 }

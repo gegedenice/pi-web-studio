@@ -13,7 +13,8 @@ import { parseContextCell, withContext } from "../user-context";
 import { currentSuiteCases, sameText } from "./current-cases";
 import { splitFollowUps } from "./parse";
 import { listSuiteNames, readSuite } from "./suites";
-import { buildTranscript } from "./transcript";
+import { checkMermaidBlocks, mermaidBlocks, mermaidLines } from "./mermaid-check";
+import { buildTranscript, textOf } from "./transcript";
 
 // Campaigns (STUDIO.md lot 2): every case in a fresh session, one at a time by
 // default; a case that fails or times out never stops the campaign. Progress is
@@ -122,6 +123,8 @@ async function runCase(packId: string, packDir: string, run: RunFile, item: RunC
     toolCalls: [],
     messages: [{ role: "user", content: item.requete }],
   }));
+  // Spec S3: each mermaid block the agent wrote, checked with mermaid's parser.
+  const mermaid = await checkMermaidBlocks(outcome.messages.filter((message) => message.role === "assistant").flatMap((message) => mermaidBlocks(textOf(message.content))));
   const transcript = buildTranscript({
     pack: packId,
     suite: item.suite,
@@ -136,6 +139,7 @@ async function runCase(packId: string, packDir: string, run: RunFile, item: RunC
     ...(outcome.error ? { error: outcome.error } : {}),
     ...(item.contexte ? { contexte: item.contexte } : {}),
     ...(item.relances ? { relances: splitFollowUps(item.relances), turnsPlayed: outcome.turnsPlayed ?? 0 } : {}),
+    ...(mermaid.length ? { mermaid: mermaidLines(mermaid) } : {}),
   }, outcome.messages);
   writePackTextAtomic(resolvePackPath(packId, `${runDirRel(run.runId)}/${item.transcript}`), transcript);
   await updateRun(packId, run.runId, (current) => {
@@ -153,6 +157,8 @@ async function runCase(packId: string, packDir: string, run: RunFile, item: RunC
     target.tokens = outcome.tokens;
     target.answer = outcome.answer.slice(0, 50_000);
     target.toolCalls = outcome.toolCalls;
+    if (mermaid.length) target.mermaid = mermaid;
+    else delete target.mermaid;
     if (outcome.error) target.error = outcome.error;
     else delete target.error;
     if (outcome.sessionId) target.sessionId = outcome.sessionId;
@@ -341,7 +347,7 @@ export async function retryCases(packId: string, runIdInput: unknown, casesInput
         item.comment = "";
         item.durationMs = 0;
         item.tokens = { input: 0, output: 0 };
-        for (const field of ["answer", "error", "toolCalls", "sessionId", "sessionFile", "reviewedBy", "reviewedAt", "judge", "turnsPlayed", "exchange"] as const) delete item[field];
+        for (const field of ["answer", "error", "toolCalls", "sessionId", "sessionFile", "reviewedBy", "reviewedAt", "judge", "turnsPlayed", "exchange", "mermaid"] as const) delete item[field];
       }
     });
   } catch (error) {

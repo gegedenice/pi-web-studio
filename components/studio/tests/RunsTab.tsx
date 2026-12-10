@@ -695,6 +695,11 @@ function RunView({ packId, runId, titles, onChanged, onDeleted, onDirtyChange }:
                       ) : item.answer ? <div className="studio-answer"><MarkdownBody>{item.answer}</MarkdownBody></div> : !item.error && <p className="studio-muted">{finished ? t("studio.runs.noAnswer") : t("studio.runs.waiting")}</p>}
                     </section>
                   </div>
+                  {item.mermaid && item.mermaid.length > 0 && (
+                    <p className={`studio-hint${item.mermaid.some((check) => check.status === "erreur") ? " is-error" : ""}`} title={item.mermaid.filter((check) => check.error).map((check) => check.error).join("\n") || undefined}>
+                      {t("studio.runs.mermaidChecks", { ok: item.mermaid.filter((check) => check.status === "rendu").length, ko: item.mermaid.filter((check) => check.status === "erreur").length })}
+                    </p>
+                  )}
                   {item.retriedAt && (
                     <p className="studio-hint">{t("studio.runs.retried", { count: item.attempts ?? 2, date: formatStudioDate(item.retriedAt, locale), by: item.retriedBy ?? "" })}</p>
                   )}

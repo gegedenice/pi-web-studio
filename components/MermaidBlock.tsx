@@ -34,7 +34,7 @@ export function downloadMermaidSvg(svg: SVGSVGElement): void {
 
 type RenderState =
   | { key: string; status: "loading" }
-  | { key: string; status: "error" }
+  | { key: string; status: "error"; message: string }
   | { key: string; status: "ready"; svg: string };
 
 export function MermaidBlock({ code, isStreaming, defaultPreview = false }: MermaidBlockProps) {
@@ -43,6 +43,7 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false }: Merm
   const [showPreview, setShowPreview] = useState(defaultPreview);
   const [renderState, setRenderState] = useState<RenderState | null>(null);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
   const previewRef = useRef<HTMLButtonElement>(null);
   const currentKey = `${isDark ? "dark" : "light"}\n${code}`;
   const previewVisible = showPreview && !isStreaming;
@@ -62,8 +63,8 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false }: Merm
         theme: isDark ? "dark" : "default",
       });
 
-      const parsed = await mermaid.parse(code, { suppressErrors: true });
-      if (!parsed) throw new Error("Invalid Mermaid diagram");
+      // Parsed without suppressErrors: a broken diagram shows mermaid's own message.
+      await mermaid.parse(code);
 
       const id =
         typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -75,8 +76,11 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false }: Merm
       }
     };
 
-    render().catch(() => {
-      if (!cancelled) setRenderState({ key: currentKey, status: "error" });
+    render().catch((error: unknown) => {
+      if (!cancelled) {
+        const message = error instanceof Error ? error.message : String(error);
+        setRenderState({ key: currentKey, status: "error", message });
+      }
     });
 
     return () => {
@@ -100,8 +104,13 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false }: Merm
     return <CodeBlock code={code} lang="mermaid" headerAction={previewButton} isStreaming={isStreaming} />;
   }
 
+  // A syntax error shows the message and the code, never an empty frame.
   const body = renderState?.key === currentKey && renderState.status === "error" ? (
-      <div className="mermaid-block mermaid-block-error">{t("i18n.invalidMermaid")}</div>
+      <div className="mermaid-block mermaid-block-error">
+        <p className="mermaid-error-title">{t("i18n.invalidMermaid")}</p>
+        {renderState.message && <pre className="mermaid-error-message">{renderState.message}</pre>}
+        <pre className="mermaid-error-code">{code}</pre>
+      </div>
     ) : renderState?.key !== currentKey || renderState.status !== "ready" ? (
       <div className="mermaid-block mermaid-block-loading" aria-label={t("i18n.renderingMermaid")} />
     ) : (
@@ -126,6 +135,20 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false }: Merm
       <div className="markdown-code-header">
         <span className="markdown-code-lang">mermaid</span>
         <div className="markdown-code-actions">
+          <button
+            type="button"
+            className="markdown-code-action"
+            title={t("i18n.copyMermaidCode")}
+            aria-label={t("i18n.copyMermaidCode")}
+            onClick={() => {
+              void copyText(code).then(() => {
+                setCodeCopied(true);
+                setTimeout(() => setCodeCopied(false), 1500);
+              });
+            }}
+          >
+            {codeCopied ? t("i18n.copied") : t("i18n.copyMermaidCode")}
+          </button>
           {renderState?.key === currentKey && renderState.status === "ready" && (
             <button
               type="button"

@@ -2474,3 +2474,10 @@ span.token.table {
     display: none !important;
   }
 }
+
+/* A broken Mermaid diagram: mermaid's message and the code (PI Studio, spec S3). */
+.mermaid-block-error { display: grid; gap: 8px; text-align: left; }
+.mermaid-error-title { margin: 0; font-weight: 600; }
+.mermaid-error-message, .mermaid-error-code { margin: 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12px; overflow-x: auto; }
+.mermaid-error-message { color: #dc2626; }
+.mermaid-error-code { color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 8px; }

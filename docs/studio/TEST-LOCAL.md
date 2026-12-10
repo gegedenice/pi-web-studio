@@ -588,6 +588,11 @@ Le Studio ne fait pas la connexion OAuth lui-même : il utilise celle de Pi Web.
 - **Action** : dans `literature-review-banc-essai`, ouvrez SOCLE-05 dans les runs du 06/11 et du 15/11, puis SOCLE-02. Supprimez un cas d'une suite et rouvrez une campagne qui l'a joué.
 - **Attendu** : SOCLE-05 porte le badge, avec les onglets « Attendu (run) » (ouvert) et « Attendu actuel » ; SOCLE-02 ne le porte pas ; le cas supprimé porte « Test supprimé ou renommé depuis ce run ». Aucun fichier de `.studio/runs` ne change.
 
+### V38 — Mermaid dans le chat et les cas (S3)
+
+- **Action** : dans « Chatbot », demandez à l'agent une carte mentale du protocole (`mindmap`) ; puis un bloc volontairement invalide. Jouez un cas de test qui produit une carte.
+- **Attendu** : la carte s'affiche, avec « Copier le code » et « SVG » ; le bloc invalide montre « Diagramme Mermaid invalide », le message d'erreur et le code ; le fichier du cas contient « ## Diagrammes Mermaid » avec `mermaid : rendu` ou `mermaid : erreur (…)` ; la vue du cas résume les diagrammes.
+
 ### V3 et V4 — Au déploiement
 
 Ces deux vérifications demandent le proxy d'authentification (Traefik avec forward-auth). Elles se font donc **au déploiement**, pas en local :
