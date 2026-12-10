@@ -593,6 +593,15 @@ Le Studio ne fait pas la connexion OAuth lui-même : il utilise celle de Pi Web.
 - **Action** : dans « Chatbot », demandez à l'agent une carte mentale du protocole (`mindmap`) ; puis un bloc volontairement invalide. Jouez un cas de test qui produit une carte.
 - **Attendu** : la carte s'affiche, avec « Copier le code » et « SVG » ; le bloc invalide montre « Diagramme Mermaid invalide », le message d'erreur et le code ; le fichier du cas contient « ## Diagrammes Mermaid » avec `mermaid : rendu` ou `mermaid : erreur (…)` ; la vue du cas résume les diagrammes.
 
+### V39 — « Mon contexte » dans le chat (S1)
+
+- **Action** : dans « Chatbot », ouvrez « Mon contexte », choisissez un niveau et une finalité, enregistrez. Nouvelle conversation, posez une question de cadrage (comme CADRAGE-03), puis un deuxième message. Modifiez le contexte, envoyez un troisième message. Rechargez la page, puis ouvrez la conversation dans Pi Web.
+- **Attendu** :
+  - le premier et le troisième messages portent la pastille « contexte joint » (le contexte au survol), pas le deuxième ;
+  - l'agent ne demande plus le niveau ;
+  - le contexte est retrouvé après rechargement et dans une autre session ;
+  - Pi Web montre aussi la pastille, pas le bloc brut.
+
 ### V3 et V4 — Au déploiement
 
 Ces deux vérifications demandent le proxy d'authentification (Traefik avec forward-auth). Elles se font donc **au déploiement**, pas en local :

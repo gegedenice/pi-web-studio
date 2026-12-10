@@ -745,3 +745,11 @@
 .studio-exchange-user { margin: 0 0 4px; font-size: 13px; }
 .studio-tabs.is-small { margin: 8px 0 4px; align-items: center; gap: 4px; }
 .studio-tabs.is-small .studio-tab { padding: 4px 8px; font-size: 13px; }
+
+/* « Mon contexte » above the chat's composer (spec S1, STUDIO-NOTES §25.4). */
+.studio-user-context { margin: 0 16px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); }
+.studio-user-context-head { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.studio-user-context-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.studio-user-context-body { padding: 0 12px 10px; display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.studio-context-languages { display: flex; flex-wrap: wrap; gap: 12px; border: 0; padding: 0; margin: 0; }
+.studio-context-languages legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; }

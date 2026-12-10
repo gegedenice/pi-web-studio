@@ -1250,6 +1250,7 @@ export const enLocale: LocalePlugin = {
     "i18n.enableWrap": "Enable word wrap",
     "i18n.htmlPreview": "HTML preview",
     "i18n.previewFile": "Preview {file}",
+    "i18n.contextAttached": "context attached",
     "i18n.copyMermaidCode": "Copy code",
     "i18n.invalidMermaid": "Invalid Mermaid diagram",
     "i18n.renderingMermaid": "Rendering Mermaid diagram",

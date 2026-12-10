@@ -6,7 +6,31 @@ import { useI18n } from "@/hooks/useI18n";
 import type { PackChat } from "@/lib/studio/chat";
 import { errorMessage, packPath, studioFetch } from "@/lib/studio/client";
 import type { SessionInfo } from "@/lib/types";
+import { contextBlock, splitContextBlock, withContext } from "@/lib/studio/user-context";
 import { ConfirmDialog, formatStudioDate, Notice } from "./StudioUi";
+import { type SavedContext, UserContextPanel } from "./UserContextPanel";
+
+// Spec S1: the context version each conversation last received, per browser.
+const SENT_KEY = "pi-studio-context-sent";
+const SENT_MAX = 300;
+
+function readSent(): Record<string, string> {
+  try {
+    const data: unknown = JSON.parse(window.localStorage.getItem(SENT_KEY) ?? "{}");
+    return data && typeof data === "object" ? data as Record<string, string> : {};
+  } catch {
+    return {};
+  }
+}
+
+function markSent(sessionId: string, version: string): void {
+  try {
+    const entries = Object.entries({ ...readSent(), [sessionId]: version }).slice(-SENT_MAX);
+    window.localStorage.setItem(SENT_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // remembered for this page only: the block may go once more
+  }
+}
 
 // « Discuter » (STUDIO-NOTES §19.3): the pack's conversations on the left,
 // pi-web's own chat on the right. The Studio starts each conversation (the
@@ -16,7 +40,11 @@ import { ConfirmDialog, formatStudioDate, Notice } from "./StudioUi";
 const LIST_REFRESH_MS = 5000;
 
 function chatTitle(chat: PackChat, fallback: string): string {
-  return chat.firstMessage.trim().split("\n")[0]?.slice(0, 80) || fallback;
+  // The first message without the « Mon contexte » block it may carry (spec S1).
+  const message = splitContextBlock(chat.firstMessage).message.trim();
+  // Cut in the list before the block's end: no title from it.
+  if (message.startsWith("<contexte_usager>")) return fallback;
+  return message.split("\n")[0]?.slice(0, 80) || fallback;
 }
 
 export function ChatSection({ packId, item, onSelect }: {
@@ -33,6 +61,22 @@ export function ChatSection({ packId, item, onSelect }: {
   const [deleteBusy, setDeleteBusy] = useState(false);
   // The conversation just started: shown before the list knows it.
   const [fresh, setFresh] = useState<PackChat | null>(null);
+  // « Mon contexte » (spec S1): the person's, from the server.
+  const [userContext, setUserContext] = useState<SavedContext | null>(null);
+  useEffect(() => {
+    studioFetch<SavedContext>("/me/context").then(setUserContext, () => setUserContext({ context: {}, updatedAt: null }));
+  }, []);
+  /**
+   * The block goes with the first message of a conversation and with the next
+   * message after each change of the context; nothing when it is empty.
+   */
+  const prepareFor = useCallback((sessionId: string) => (message: string) => {
+    if (!userContext || !contextBlock(userContext.context)) return message;
+    const version = userContext.updatedAt ?? "initial";
+    if (readSent()[sessionId] === version) return message;
+    markSent(sessionId, version);
+    return withContext(message, userContext.context);
+  }, [userContext]);
 
   const load = useCallback(async () => {
     try {
@@ -140,7 +184,14 @@ export function ChatSection({ packId, item, onSelect }: {
         <div className="studio-chat-pane">
           {session ? (
             <div className="studio-chat-window">
-              <ChatWindow key={session.id} session={session} newSessionCwd={null} newSessionDraftKey={null} />
+              <ChatWindow
+                key={session.id}
+                session={session}
+                newSessionCwd={null}
+                newSessionDraftKey={null}
+                prepareMessage={prepareFor(session.id)}
+                composerAccessory={<UserContextPanel saved={userContext} onSaved={setUserContext} />}
+              />
             </div>
           ) : (
             <div className="studio-empty">

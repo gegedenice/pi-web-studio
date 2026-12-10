@@ -1250,6 +1250,7 @@ export const zhTWLocale: LocalePlugin = {
     "i18n.enableWrap": "啟用自動換行",
     "i18n.htmlPreview": "HTML 預覽",
     "i18n.previewFile": "預覽 {file}",
+    "i18n.contextAttached": "已附脈絡",
     "i18n.copyMermaidCode": "複製程式碼",
     "i18n.invalidMermaid": "Mermaid 圖表無效",
     "i18n.renderingMermaid": "正在繪製 Mermaid 圖表",

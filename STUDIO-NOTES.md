@@ -1338,3 +1338,15 @@ pi-web rendait déjà les blocs ```` ```mermaid ```` (`components/MermaidBlock.t
 
 Tests : `mermaid-check.test.mjs`, `MermaidBlock.test.mjs`. Vérifié sur un build de production : carte `mindmap` rendue dans le chat, bloc invalide avec message et code, fichier de cas annoté.
 
+### 25.4 S1 — « Mon contexte » dans le chat
+
+- Un encart repliable « Mon contexte » au-dessus de la zone de saisie de « Chatbot » (`components/studio/UserContextPanel.tsx`), replié sur une ligne qui résume le contexte : niveau et finalité (listes de la spécification), discipline, sujet de travail, langues lues (cases), précisions (500 caractères).
+- Gardé par personne côté serveur (`lib/studio/user-contexts.ts`, `GET/PUT /api/studio/me/context`) dans `studio-user-contexts.json` du dossier de l'agent Pi (volume persistant, fichier 0600), hors du dépôt des packs ; nettoyé au serveur aussi.
+- Injection (`ChatSection`) : le bloc `<contexte_usager>` (même format que la colonne `contexte` de S2) précède le premier message de chaque conversation, puis le message qui suit chaque modification ; rien si tout est vide. Le navigateur retient quelle version chaque conversation a reçue. Les commandes (`/`, `!`) et un message tapé pendant que l'agent répond partent tels quels.
+- pi-web reçoit deux options génériques de `ChatWindow`, sans toucher à l'API des extensions : `composerAccessory` (l'encart) et `prepareMessage` (le texte réellement envoyé). `MessageView` affiche « contexte joint » (le contexte au survol) au lieu du bloc brut, dans le Studio comme dans Pi Web ; la liste des conversations titre par le message sans le bloc.
+- Sécurité : `<` et `>` retirés des valeurs, pour qu'aucun champ ne ferme le bloc.
+
+Acceptation de la spécification (l'agent ne repose plus la question du niveau) : dépend du harnais du pack ; à vérifier sur le serveur avec le vrai modèle (CADRAGE-03 sans bloc dans la requête).
+
+Tests : `user-context.test.mjs` (2), `user-contexts.test.mjs`. Vérifié sur un build de production : bloc au premier message, absent au deuxième, renvoyé après modification, `<` `>` retirés, pastille, contexte retrouvé après rechargement.
+
