@@ -312,7 +312,7 @@ function RunGroups({ runs, titles, current, onSelect }: { runs: RunSummary[]; ti
           <li key={group.key} className="studio-run-group">
             <button type="button" className="studio-run-group-head" aria-expanded={isOpen} onClick={() => toggle(group.key)}>
               <span className="studio-run-group-caret" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
-              <span className="studio-run-group-title">{campaignSuitesLabel(latest.suites, titles)}</span>
+              <span className="studio-run-group-title" title={latest.suites.map((name) => titles[name] || name).join(", ")}>{campaignSuitesLabel(latest.suites, titles)}</span>
               <span className="studio-hint">{formatStudioDate(latest.startedAt, locale).split(",")[0]}</span>
               {group.items.some((run) => run.status === "en-cours")
                 ? <span className="studio-gauge-dot is-running" title={t("studio.runs.gauge.running")}>●</span>
@@ -325,12 +325,16 @@ function RunGroups({ runs, titles, current, onSelect }: { runs: RunSummary[]; ti
                 {group.items.map((run) => (
                   <li key={run.runId}>
                     <button type="button" className={`studio-run-line${current === run.runId ? " is-selected" : ""}`} aria-current={current === run.runId ? "true" : undefined} title={`${run.model.provider}/${run.model.id} · ${run.startedByName}`} onClick={() => onSelect(run.runId)}>
-                      <span className="studio-run-line-model studio-mono">{run.model.id}</span>
-                      <span className="studio-hint">{formatStudioDate(run.startedAt, locale)}</span>
-                      <JudgedGauge run={run} />
-                      {failedCount(run.counts) > 0 && <span className="studio-badge is-rerun-count" title={t("studio.runs.failedHint", { count: failedCount(run.counts) })}>↻ {failedCount(run.counts)}</span>}
-                      {run.total < fullSize && <span className="studio-hint">{t("studio.runs.partialRun", { count: run.total })}</span>}
-                      {run.status !== "terminee" && <span className={`studio-badge is-run-${run.status}`}>{t(`studio.runs.runStatus.${run.status}`)}</span>}
+                      <span className="studio-run-line-top">
+                        <span className="studio-run-line-model studio-mono">{run.model.id}</span>
+                        <JudgedGauge run={run} />
+                      </span>
+                      <span className="studio-run-line-bottom">
+                        <span className="studio-hint">{formatStudioDate(run.startedAt, locale)}</span>
+                        {failedCount(run.counts) > 0 && <span className="studio-badge is-rerun-count" title={t("studio.runs.failedHint", { count: failedCount(run.counts) })}>↻ {failedCount(run.counts)}</span>}
+                        {run.total < fullSize && <span className="studio-hint">{t("studio.runs.partialRun", { count: run.total })}</span>}
+                        {run.status !== "terminee" && <span className={`studio-badge is-run-${run.status}`}>{t(`studio.runs.runStatus.${run.status}`)}</span>}
+                      </span>
                     </button>
                   </li>
                 ))}

@@ -345,7 +345,7 @@
   align-items: start;
 }
 
-.studio-list-pane { display: flex; flex-direction: column; gap: 10px; }
+.studio-list-pane { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .studio-list-head { display: flex; flex-direction: column; gap: 10px; }
 .studio-list-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .studio-detail-pane { min-width: 0; }
@@ -672,20 +672,22 @@
 .studio-legend ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 
 /* Campaigns grouped on the left, judged gauges (STUDIO-NOTES §24). */
-.studio-run-groups, .studio-run-group-runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.studio-run-group { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
-.studio-run-group-head { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.studio-run-groups, .studio-run-group-runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.studio-run-group { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); min-width: 0; overflow: hidden; }
+.studio-run-group-head { width: 100%; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .studio-run-group-head:hover { background: var(--bg-hover); }
-.studio-run-group-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-run-group-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.3; }
 .studio-run-group-caret { color: var(--text-muted); width: 1em; }
 .studio-run-group-runs { padding: 0 6px 6px; }
-.studio-run-line { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.studio-run-line { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .studio-run-line:hover { background: var(--bg-hover); }
 .studio-run-line.is-selected { background: var(--bg-selected); border-color: var(--accent); }
-.studio-run-line-model { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.studio-run-line > .studio-hint { grid-column: 1; font-size: 11px; }
-.studio-run-line > .studio-gauge { grid-column: 2; grid-row: 1 / span 2; }
-.studio-gauge { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 12px; font-weight: 600; min-width: 52px; }
+.studio-run-line-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.studio-run-line-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.studio-run-line-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.studio-run-line-bottom > .studio-hint { font-size: 11px; }
+.studio-run-line-bottom > .studio-badge { flex: none; }
+.studio-gauge { flex: none; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 12px; font-weight: 600; min-width: 52px; }
 .studio-gauge-bar { width: 52px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
 .studio-gauge-bar > span { display: block; height: 100%; background: currentColor; }
 .studio-gauge.is-done, .studio-gauge-dot.is-done { color: #16a34a; }
@@ -753,3 +755,4 @@
 .studio-user-context-body { padding: 0 12px 10px; display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; }
 .studio-context-languages { display: flex; flex-wrap: wrap; gap: 12px; border: 0; padding: 0; margin: 0; }
 .studio-context-languages legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.studio-run-group-head > .studio-hint, .studio-run-group-head > .studio-gauge-dot { flex: none; white-space: nowrap; }
