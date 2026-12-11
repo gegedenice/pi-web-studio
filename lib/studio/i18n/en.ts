@@ -265,7 +265,7 @@ export const studioEnMessages: Record<string, string> = {
 
   "studio.chat.intro": "Ask the pack's agent your questions (outside the test suites). Pi Web's chat component, built in.",
   "studio.context.title": "My context",
-  "studio.context.empty": "not filled in — describe your situation to spare the agent some questions",
+  "studio.context.empty": "not filled in. Describe your situation to share some contextual information with the agent.",
   "studio.context.intro": "Describe your situation once: it is attached to the first message of each conversation, then to the next message after each change. It is kept for you from one session to the next.",
   "studio.context.level": "Level",
   "studio.context.purpose": "Purpose",
