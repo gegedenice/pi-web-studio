@@ -119,6 +119,8 @@ export interface PackDetails {
   defaultModel: { provider: string; modelId: string } | null;
   externalChanges: ExternalChange[];
   skillCount: number;
+  /** Entries of `.pi/extensions/` (STUDIO-NOTES §26): the workshop's « Extensions » count. */
+  extensionCount: number;
 }
 
 export interface StudioIdentityInfo {

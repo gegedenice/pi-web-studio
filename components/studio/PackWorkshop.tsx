@@ -10,6 +10,7 @@ import type { PackValidation } from "@/lib/studio/release/validate";
 import type { ExternalChange, JourneyStepState, PackDetails, SkillSummary } from "@/lib/studio/types";
 import { ChatSection } from "./ChatSection";
 import { ConfigurationSection } from "./ConfigurationSection";
+import { ExtensionsSection } from "./ExtensionsSection";
 import { FileEditor } from "./FileEditor";
 import { PackHistory } from "./HistoryPanel";
 import { DeletePackDialog, PackIdentityDialog } from "./PackIdentityDialogs";
@@ -20,7 +21,7 @@ import { McpSection } from "./mcp/McpSection";
 import { ExportDialog, PublishDialog, PublishedVersions, ValidationDialog } from "./release/ReleaseDialogs";
 import { TestsSection } from "./tests/TestsSection";
 
-const SECTIONS = ["instructions", "skills", "mcp", "tests", "chat", "configuration", "history", "providers"] as const;
+const SECTIONS = ["instructions", "skills", "mcp", "extensions", "tests", "chat", "configuration", "history", "providers"] as const;
 type Section = (typeof SECTIONS)[number];
 
 function isSection(value: string | null): value is Section {
@@ -40,6 +41,8 @@ export function useDescribePath(): (path: string) => string {
     if (path === ".gitignore") return t("studio.files.ignore");
     const skill = /^\.pi\/skills\/([^/]+)(?:\/(.+))?$/.exec(path);
     if (skill) return skill[2] && skill[2] !== "SKILL.md" ? t("studio.files.skillFile", { name: skill[1], file: skill[2] }) : t("studio.files.skill", { name: skill[1] });
+    const extension = /^\.pi\/extensions\/(.+)$/.exec(path);
+    if (extension) return t("studio.files.extension", { path: extension[1] });
     const suite = /^tests\/([^/]+)\.md$/.exec(path);
     if (suite) return t("studio.files.suite", { name: suite[1] });
     const run = /^\.studio\/runs\/([^/]+)(?:\/|$)/.exec(path);
@@ -118,6 +121,7 @@ export function PackWorkshop({ packId }: { packId: string }) {
     { id: "instructions", label: t("studio.nav.instructions") },
     { id: "skills", label: t("studio.nav.skills"), count: skills.length },
     { id: "mcp", label: t("studio.nav.mcp") },
+    { id: "extensions", label: t("studio.nav.extensions"), count: pack.extensionCount },
     { id: "tests", label: t("studio.nav.tests") },
     { id: "chat", label: t("studio.nav.chat") },
     { id: "configuration", label: t("studio.nav.configuration") },
@@ -190,6 +194,7 @@ export function PackWorkshop({ packId }: { packId: string }) {
             <TestsSection packId={packId} pack={pack} skills={skills} advanced={advanced} item={item} onNavigate={(next) => navigate("tests", next)} onChanged={changed} onDirtyChange={onDirtyChange} />
           )}
           {section === "chat" && <ChatSection packId={packId} item={item} onSelect={(chatId) => navigate("chat", chatId)} />}
+          {section === "extensions" && <ExtensionsSection packId={packId} pack={pack} item={item} onSelect={(name) => navigate("extensions", name)} />}
           {section === "mcp" && (
             <McpSection packId={packId} pack={pack} advanced={advanced} item={item} onSelect={(next) => navigate("mcp", next)} onChanged={changed} onDirtyChange={onDirtyChange} />
           )}

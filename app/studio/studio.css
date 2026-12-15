@@ -756,3 +756,7 @@
 .studio-context-languages { display: flex; flex-wrap: wrap; gap: 12px; border: 0; padding: 0; margin: 0; }
 .studio-context-languages legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
 .studio-run-group-head > .studio-hint, .studio-run-group-head > .studio-gauge-dot { flex: none; white-space: nowrap; }
+
+/* « Extensions » (STUDIO-NOTES §26). */
+.studio-extension-name { display: inline-block; margin: 0 4px 2px 0; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; }
+.studio-extension-code { max-height: 60vh; overflow: auto; }

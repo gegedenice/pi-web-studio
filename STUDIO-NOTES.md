@@ -1350,3 +1350,19 @@ Acceptation de la spécification (l'agent ne repose plus la question du niveau) 
 
 Tests : `user-context.test.mjs` (2), `user-contexts.test.mjs`. Vérifié sur un build de production : bloc au premier message, absent au deuxième, renvoyé après modification, `<` `>` retirés, pastille, contexte retrouvé après rechargement.
 
+## 26. Les extensions Pi d'un pack (2026-12-15)
+
+**Contexte** : le pack de revue de littérature embarque une extension (lecture d'un JSON) dans `.pi/extensions/`. Pi la charge de lui-même : le dossier des packs est de confiance (§ trust-packs). Rien n'était à faire pour qu'elle marche ; Géraldine a demandé à la voir dans le Studio.
+
+**Vérifié** (`lib/studio/tests/pack-extension.integration.test.mjs`) : dans une session démarrée comme un cas de test (outils du pack, ici `read`), l'extension est chargée et son outil est actif ; les outils de la Configuration ne remplacent que les outils de base de pi (`resolveActiveToolNames`). La règle « outils MCP en lecture seule » ne touche pas les outils d'extension.
+
+**Rubrique « Extensions »** de l'atelier, en lecture seule (`lib/studio/extensions.ts`, `GET …/extensions[?path=]`, `components/studio/ExtensionsSection.tsx`) :
+- les entrées de `.pi/extensions/` comme Pi les charge : un fichier `.ts`/`.js` (pas `.d.ts`), ou un dossier avec un `index.ts`/`index.js` ; le reste est « Ignorée par Pi » ;
+- les fichiers de chaque extension (sans `node_modules`, sans liens), le contenu coloré, le point d'entrée marqué ;
+- d'après le code, sans l'exécuter : outils (`registerTool({ name })`) et commandes (`registerCommand("…")`) déclarés ; remarques : dialogues `ctx.ui.*` (un cas de campagne s'arrête alors en erreur), dépendances npm (le `.gitignore` des packs exclut `node_modules/` : ni versionnées, ni exportées, ni installées sur le serveur), clé apparemment écrite dans le code ;
+- le nombre d'extensions dans le menu (`extensionCount`) ; le bandeau « Modifié en dehors du Studio » nomme « Extension <chemin> ».
+
+On modifie une extension hors du Studio (serveur ou dépôt), puis « Conserver ». Chaque cas de campagne et chaque nouvelle conversation prennent la dernière version.
+
+Tests : `extensions.test.mjs`, `pack-extension.integration.test.mjs`. Vérifié sur un build de production.
+

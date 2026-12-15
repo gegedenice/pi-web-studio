@@ -602,6 +602,11 @@ Le Studio ne fait pas la connexion OAuth lui-même : il utilise celle de Pi Web.
   - le contexte est retrouvé après rechargement et dans une autre session ;
   - Pi Web montre aussi la pastille, pas le bloc brut.
 
+### V40 — Les extensions du pack
+
+- **Action** : ouvrez la rubrique « Extensions » du pack de revue de littérature, puis lancez un cas de test qui utilise l'outil de l'extension.
+- **Attendu** : l'extension est « Chargée », son point d'entrée et ses fichiers s'affichent, ses outils et commandes sont listés ; une remarque apparaît si elle pose des questions à l'utilisateur ou a des dépendances npm ; le cas de test appelle bien son outil (« Outils utilisés »).
+
 ### V3 et V4 — Au déploiement
 
 Ces deux vérifications demandent le proxy d'authentification (Traefik avec forward-auth). Elles se font donc **au déploiement**, pas en local :

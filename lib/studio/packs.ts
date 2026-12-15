@@ -332,7 +332,18 @@ export async function packDetails(
     defaultModel: readDefaultModel(id),
     externalChanges: await externalChanges(id),
     skillCount: skills.total,
+    extensionCount: countExtensions(id),
   };
+}
+
+/** Files and folders under `.pi/extensions/` (hidden ones and node_modules aside). */
+function countExtensions(packId: string): number {
+  try {
+    return readdirSync(resolvePackPath(packId, ".pi/extensions"), { withFileTypes: true })
+      .filter((entry) => !entry.name.startsWith(".") && entry.name !== "node_modules" && (entry.isFile() || entry.isDirectory())).length;
+  } catch {
+    return 0;
+  }
 }
 
 export function hashOf(text: string | undefined): string {
