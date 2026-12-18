@@ -28,6 +28,9 @@ export type StudioAction =
   | { kind: "retry-cases"; runId: string; summary: string }
   | { kind: "judge-cases"; runId: string; count: number; model: string }
   | { kind: "synthesis"; label: string; models: number }
+  | { kind: "usage-grid" }
+  | { kind: "usage-evaluation"; conversation: string; blocking: boolean }
+  | { kind: "delete-usage-evaluation"; conversation: string }
   | { kind: "delete-synthesis"; id: string }
   | { kind: "add-mcp"; name: string }
   | { kind: "edit-mcp"; name: string }
@@ -87,6 +90,9 @@ export function describeAction(action: StudioAction): string {
     case "run-finished": return `Campagne ${action.runId} : ${action.summary}`;
     case "delete-run": return `Supprime la campagne ${action.runId}`;
     case "retry-cases": return `Campagne ${action.runId}, relance : ${action.summary}`;
+    case "usage-grid": return "Modifie la grille des tests d'usage";
+    case "usage-evaluation": return `Évaluation d'usage de « ${action.conversation} »${action.blocking ? " (bloquante)" : ""}`;
+    case "delete-usage-evaluation": return `Supprime l'évaluation d'usage de « ${action.conversation} »`;
     case "synthesis": return `Synthèse IA de la campagne ${action.label} (${action.models} modèles)`;
     case "delete-synthesis": return `Supprime la synthèse IA ${action.id}`;
     case "judge-cases": return `Avis du juge IA (${action.model}) sur ${action.count} cas de la campagne ${action.runId}`;

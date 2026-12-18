@@ -9,6 +9,8 @@ import type { SessionInfo } from "@/lib/types";
 import { contextBlock, splitContextBlock, withContext } from "@/lib/studio/user-context";
 import { ConfirmDialog, formatStudioDate, Notice } from "./StudioUi";
 import { type SavedContext, UserContextPanel } from "./UserContextPanel";
+import { UsageEvaluationPanel } from "./usage/UsageEvaluationPanel";
+import type { ChatEvaluationState } from "@/lib/studio/usage/types";
 
 // Spec S1: the context version each conversation last received, per browser.
 const SENT_KEY = "pi-studio-context-sent";
@@ -54,6 +56,9 @@ export function ChatSection({ packId, item, onSelect }: {
 }) {
   const { t, locale } = useI18n();
   const [chats, setChats] = useState<PackChat[] | null>(null);
+  // Usage tests (STUDIO-NOTES §27): each conversation's evaluations, and the panel.
+  const [evaluations, setEvaluations] = useState<Record<string, ChatEvaluationState>>({});
+  const [evaluating, setEvaluating] = useState(false);
   const [packDir, setPackDir] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -80,8 +85,9 @@ export function ChatSection({ packId, item, onSelect }: {
 
   const load = useCallback(async () => {
     try {
-      const data = await studioFetch<{ chats: PackChat[]; dir: string }>(packPath(packId, "/chats"));
+      const data = await studioFetch<{ chats: PackChat[]; dir: string; evaluations?: Record<string, ChatEvaluationState> }>(packPath(packId, "/chats"));
       setChats(data.chats);
+      setEvaluations(data.evaluations ?? {});
       setPackDir(data.dir);
       setError(null);
     } catch (cause) {
@@ -155,6 +161,11 @@ export function ChatSection({ packId, item, onSelect }: {
           <p className="studio-muted">{t("studio.chat.intro")}</p>
         </div>
         <div className="studio-list-actions">
+          {selected && selected.messageCount > 0 && !selected.transient && (
+            <button type="button" className={`studio-button${evaluations[selected.id]?.mine ? "" : " is-usage"}`} aria-pressed={evaluating} onClick={() => setEvaluating((value) => !value)}>
+              {evaluations[selected.id]?.mine ? t("studio.usage.editMine") : t("studio.usage.evaluate")}
+            </button>
+          )}
           {piWebHref && (
             // A plain link: a page load is what tells the Studio pi-web was chosen (lib/studio/home.ts).
             <a className="studio-button" href={piWebHref} target="_blank" rel="noreferrer">{t("studio.chat.openInPiWeb")}</a>
@@ -174,7 +185,14 @@ export function ChatSection({ packId, item, onSelect }: {
               <li key={chat.id} className={`studio-chat-row${chat.id === item ? " is-selected" : ""}`}>
                 <button type="button" className="studio-chat-open" aria-current={chat.id === item ? "true" : undefined} onClick={() => onSelect(chat.id)}>
                   <span className="studio-chat-title">{chatTitle(chat, t("studio.chat.untitled"))}</span>
-                  <span className="studio-hint">{formatStudioDate(chat.modified, locale)}</span>
+                  <span className="studio-hint">
+                    {formatStudioDate(chat.modified, locale)}
+                    {evaluations[chat.id] && (
+                      <span className={`studio-badge ${evaluations[chat.id].blocking ? "is-verdict-ko" : "is-muted"} studio-usage-badge`} title={t("studio.usage.badgeHint", { count: evaluations[chat.id].count })}>
+                        {evaluations[chat.id].blocking ? t("studio.usage.badgeBlocking") : t("studio.usage.badgeEvaluated", { count: evaluations[chat.id].count })}
+                      </span>
+                    )}
+                  </span>
                 </button>
                 <button type="button" className="studio-icon-button" title={t("studio.chat.delete")} aria-label={t("studio.chat.delete")} onClick={() => setDeleting(chat)}>×</button>
               </li>
@@ -192,6 +210,9 @@ export function ChatSection({ packId, item, onSelect }: {
                 prepareMessage={prepareFor(session.id)}
                 composerAccessory={<UserContextPanel saved={userContext} onSaved={setUserContext} />}
               />
+              {evaluating && (
+                <UsageEvaluationPanel key={session.id} packId={packId} sessionId={session.id} onClose={() => setEvaluating(false)} onSaved={() => void load()} />
+              )}
             </div>
           ) : (
             <div className="studio-empty">

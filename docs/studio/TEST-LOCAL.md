@@ -607,6 +607,16 @@ Le Studio ne fait pas la connexion OAuth lui-même : il utilise celle de Pi Web.
 - **Action** : ouvrez la rubrique « Extensions » du pack de revue de littérature, puis lancez un cas de test qui utilise l'outil de l'extension.
 - **Attendu** : l'extension est « Chargée », son point d'entrée et ses fichiers s'affichent, ses outils et commandes sont listés ; une remarque apparaît si elle pose des questions à l'utilisateur ou a des dépendances npm ; le cas de test appelle bien son outil (« Outils utilisés »).
 
+### V41 — Tests d'usage
+
+- **Action** : dans « Chatbot », menez une conversation de bout en bout, cliquez sur « Évaluer cette conversation », cochez une anomalie critique, notez quelques critères, remplissez un champ libre, enregistrez. Faites évaluer la même conversation par un collègue. Ouvrez Tests › « Tests d'usage », puis « Modifier la grille ».
+- **Attendu** :
+  - la conversation porte « Bloquant » dans la liste ; sans anomalie, « Évaluée (N) » ;
+  - « Mon évaluation » rouvre la vôtre, préremplie ; votre collègue a la sienne ;
+  - le rapport montre l'anomalie en tête, la répartition par critère, les commentaires regroupés, et l'échange copié dans chaque évaluation ;
+  - une grille modifiée s'applique aux nouvelles évaluations ; les anciennes gardent leurs libellés ;
+  - Historique : « Évaluation d'usage de « … » (bloquante) ».
+
 ### V3 et V4 — Au déploiement
 
 Ces deux vérifications demandent le proxy d'authentification (Traefik avec forward-auth). Elles se font donc **au déploiement**, pas en local :

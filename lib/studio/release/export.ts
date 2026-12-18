@@ -2,6 +2,7 @@ import { StudioError } from "../errors";
 import { archiveZip, showFile } from "../git";
 import { readPackMeta } from "../packs";
 import { assertPackId, MCP_CONFIG_FILE, repoPath, RUNS_DIR, SETTINGS_FILE, SYNTHESES_DIR } from "../paths";
+import { USAGE_EVALUATIONS_DIR } from "../usage/types";
 import { listPublishedVersions } from "./publish";
 import { findSecrets } from "./secrets";
 
@@ -26,6 +27,6 @@ export async function exportVersion(packId: string, versionInput: unknown, optio
   const secrets = findSecrets(await showFile(version.tag, repoPath(dir, MCP_CONFIG_FILE)), await showFile(version.tag, repoPath(dir, SETTINGS_FILE)));
   if (secrets.length) throw new StudioError("exportSecrets", 409, { version: version.version, where: secrets.map((item) => item.where).join(", ") });
   const prefix = `${id}-v${version.version}`;
-  const content = await archiveZip(version.tag, repoPath(dir), prefix, options.runs ? [] : [RUNS_DIR, SYNTHESES_DIR]);
+  const content = await archiveZip(version.tag, repoPath(dir), prefix, options.runs ? [] : [RUNS_DIR, SYNTHESES_DIR, USAGE_EVALUATIONS_DIR]);
   return { fileName: `${prefix}.zip`, content };
 }

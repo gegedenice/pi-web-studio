@@ -1366,3 +1366,17 @@ On modifie une extension hors du Studio (serveur ou dépôt), puis « Conserver 
 
 Tests : `extensions.test.mjs`, `pack-extension.integration.test.mjs`. Vérifié sur un build de production.
 
+## 27. Tests d'usage : une grille pour les conversations du Chatbot (2026-12-18)
+
+**Demande** : à côté des suites (techniques : MCP ; comportementales : skills), évaluer les réponses complètes de l'agent en situation d'usage, par des testeurs non techniques (bibliothécaires, enseignants-chercheurs) : une grille courte (KO / Partiel / OK / N/A), trois champs libres, et des anomalies critiques bloquantes indépendantes du score. Choix retenus : une grille par pack pré-remplie avec celle de Géraldine ; plusieurs testeurs par conversation ; synthèse IA plus tard. Deux retouches de libellés : « Prétend avoir lu un texte intégral qu'il n'a pas consulté » (au lieu de « affirmation mensongère », qui prête une intention) et la consigne « Ne cochez que ce que vous avez constaté ou vérifié ».
+
+**Grille** (`lib/studio/usage/grid.ts`, `GET/PUT …/usage/grid`) : `.studio/usage/grid.json` dans le pack, versionné ; tant qu'il n'existe pas, la grille par défaut (9 critères avec une aide chacun, 6 anomalies). Éditeur dans l'onglet « Tests d'usage » (libellé, aide, ordre, ajout, retrait) ; identifiants gardés ou tirés du libellé ; au moins un critère. Chaque évaluation note la version de la grille et les libellés sur lesquels elle a été faite.
+
+**Évaluer** (Chatbot, `components/studio/usage/UsageEvaluationPanel.tsx`) : « Évaluer cette conversation » (« Mon évaluation » ensuite) ouvre un panneau au-dessus de la conversation : anomalies critiques en tête, en rouge (une seule rend la conversation bloquante ; note facultative « où ? »), puis les critères (cliquer à nouveau retire la note), puis Points positifs / Erreurs ou insuffisances / Améliorations. La liste des conversations porte « Évaluée (N) » ou « Bloquant ».
+
+**Enregistrement** (`lib/studio/usage/evaluations.ts`, `GET/PUT/DELETE …/usage`) : un fichier par conversation et par testeur, `.studio/usage/evaluations/<session>/<testeur>.json`, une version à chaque enregistrement (« Évaluation d'usage de « … » (bloquante) »). Il garde une copie de l'échange tour par tour (les sessions de Pi Web vivent hors du pack), « Mon contexte » s'il a été joint (retiré des messages copiés), les modèles qui ont répondu, la version du pack, le testeur. Seules les conversations du pack (`[chat]`) peuvent être évaluées ; chacun modifie ou supprime la sienne. Les évaluations sont exclues de l'export par défaut, comme les campagnes.
+
+**Rapport** (Tests › « Tests d'usage », `components/studio/usage/UsageTab.tsx`) : totaux et nombre de conversations bloquantes ; filtres modèle et testeur ; anomalies critiques constatées en tête (libellé, note, conversation, testeur) ; par critère, la répartition KO / Partiel / OK / N/A / non noté et la part de OK parmi les notes ; commentaires regroupés par rubrique ; liste des évaluations (bloquantes d'abord) avec les notes et l'échange copié, et un lien vers la conversation. Pas de note globale.
+
+Tests : `lib/studio/usage/usage.integration.test.mjs` (grille ; vraie conversation, deux testeurs, contexte et échange copiés, bloquante, suppression). Vérifié sur un build de production : conversation, évaluation bloquante, badge, rapport, éditeur de grille.
+

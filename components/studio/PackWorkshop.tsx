@@ -191,7 +191,7 @@ export function PackWorkshop({ packId }: { packId: string }) {
           )}
           {section === "providers" && <ProvidersSection />}
           {section === "tests" && (
-            <TestsSection packId={packId} pack={pack} skills={skills} advanced={advanced} item={item} onNavigate={(next) => navigate("tests", next)} onChanged={changed} onDirtyChange={onDirtyChange} />
+            <TestsSection packId={packId} pack={pack} skills={skills} advanced={advanced} item={item} onNavigate={(next) => navigate("tests", next)} onOpenConversation={(sessionId) => navigate("chat", sessionId)} onChanged={changed} onDirtyChange={onDirtyChange} />
           )}
           {section === "chat" && <ChatSection packId={packId} item={item} onSelect={(chatId) => navigate("chat", chatId)} />}
           {section === "extensions" && <ExtensionsSection packId={packId} pack={pack} item={item} onSelect={(name) => navigate("extensions", name)} />}

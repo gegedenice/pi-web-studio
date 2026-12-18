@@ -5,12 +5,13 @@ import { useI18n } from "@/hooks/useI18n";
 import { errorMessage, packPath, studioFetch } from "@/lib/studio/client";
 import type { PackDetails, SkillSummary } from "@/lib/studio/types";
 import { Notice } from "../StudioUi";
+import { UsageTab } from "../usage/UsageTab";
 import { CompareTab } from "./CompareTab";
 import { EvaluationGrid } from "./EvaluationGrid";
 import { RunsTab } from "./RunsTab";
 import { type SuiteSummary, SuitesTab } from "./SuitesTab";
 
-const TABS = ["suites", "runs", "compare"] as const;
+const TABS = ["suites", "runs", "compare", "usage"] as const;
 export type TestsTab = (typeof TABS)[number];
 
 /** `item` in the address: `suites:<name>`, `runs:<runId>` or `compare`. */
@@ -19,13 +20,15 @@ export function parseTestsItem(item: string | null): { tab: TestsTab; id: string
   return (TABS as readonly string[]).includes(tab) ? { tab: tab as TestsTab, id: rest.join(":") || null } : { tab: "suites", id: null };
 }
 
-export function TestsSection({ packId, pack, skills, advanced, item, onNavigate, onChanged, onDirtyChange }: {
+export function TestsSection({ packId, pack, skills, advanced, item, onNavigate, onOpenConversation, onChanged, onDirtyChange }: {
   packId: string;
   pack: PackDetails;
   skills: SkillSummary[];
   advanced: boolean;
   item: string | null;
   onNavigate: (item: string) => void;
+  /** « Tests d'usage »: a conversation opens in the Chatbot. */
+  onOpenConversation: (sessionId: string) => void;
   onChanged: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
@@ -88,6 +91,7 @@ export function TestsSection({ packId, pack, skills, advanced, item, onNavigate,
         />
       )}
       {tab === "compare" && <CompareTab packId={packId} onOpenRun={(runId) => go("runs", runId)} />}
+      {tab === "usage" && <UsageTab packId={packId} onOpenConversation={onOpenConversation} />}
     </div>
   );
 }
